@@ -202,9 +202,10 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='2.8';
+const APP_VERSION='2.9';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
+const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
 let uid=localStorage.getItem('calc_uid');
 if(!uid){uid=Math.random().toString(36).slice(2,10);localStorage.setItem('calc_uid',uid);}
@@ -1032,7 +1033,29 @@ $('camBtn').onclick=async()=>{
 };
 
 /* ---------- update ---------- */
+let updateBtnBusy=null;
+function resetUpdateBtn(){
+ if(updateBtnBusy)updateBtnBusy.textContent=updateBtnBusy.id==='updateBtn'?'Update':'Update check karo';
+ updateBtnBusy=null;
+}
+window.__updateStatus=(msg,done)=>{
+ if(updateBtnBusy)updateBtnBusy.textContent=msg;
+ if(done){alert(msg);resetUpdateBtn();}
+};
+function startApkDownload(url,btn){
+ updateBtnBusy=btn;
+ btn.textContent='Download ho raha hai...';
+ if(window.AndroidUpdate&&window.AndroidUpdate.downloadAndInstall){
+  window.AndroidUpdate.downloadAndInstall(url);
+ }else{
+  /* Browser copy: seedha APK download kholo. */
+  window.open(url,'_blank');
+  alert('APK download shuru ho gaya hai. Download poora ho to file khol kar Install dabao. Android khud install nahi karne deta, ek tap Install tumhe dabana padega.');
+  resetUpdateBtn();
+ }
+}
 async function checkUpdate(btn){
+ if(updateBtnBusy)return;
  btn.textContent='Check ho raha hai...';
  try{
   const r=await fetch(UPDATE_URL+'?t='+Date.now(),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
@@ -1042,14 +1065,19 @@ async function checkUpdate(btn){
    for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);}return 0;};
   const newer=j.version&&cmp(j.version,APP_VERSION)>0;
   if(newer){
-   if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Update page kholun? Android install ke time permission mangega, APK khud install nahi hota.'))
-    window.open(j.url||UPDATE_PAGE,'_blank');
-  }else alert('Tumhara version '+APP_VERSION+' sabse naya hai.');
+   const apk=(typeof j.apk==='string'&&j.apk.indexOf('https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/')===0)?j.apk:APK_URL;
+   if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Abhi yahin se download karke install karun? Download app ke andar se hoga, alag se APK mangna nahi padega. Android khud install nahi karne deta, aakhir mein ek tap Install tumhe dabana padega.'))
+    startApkDownload(apk,btn);
+   else btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
+  }else{
+   alert('Tumhara version '+APP_VERSION+' sabse naya hai. Update ki zaroorat nahi hai.');
+   btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
+  }
  }catch(e){
-  if(confirm('Update check nahi ho paya. Update page kholun? Wahan naya APK mile to download karke install karna hoga, Android permission mangega.'))
-   window.open(UPDATE_PAGE,'_blank');
+  if(confirm('Update check nahi ho paya (internet check karo). Phir bhi seedha naya APK download karne ki koshish karun?'))
+   startApkDownload(APK_URL,btn);
+  else btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
  }
- btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
 }
 $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
 $('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));

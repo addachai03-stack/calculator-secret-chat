@@ -1,6 +1,12 @@
-# Calculator — Chat + Call (version 2.8)
+# Calculator — Chat + Call (version 2.9)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.8).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.9).
+
+## 2.9 mein fix (Update button)
+- **Update button dabane se kuch nahi hota tha**, baar-baar APK alag se download karni padti thi. Ab Update dabao → naya version ho to **app ke andar se hi APK download** hota hai (repo ki `Calculator.apk` file se) → download poora hote hi **Android ki install screen khud khul jati hai**. Pehli baar Android "is app ko install karne do" wali permission mang sakta hai: Allow karke wapas aao, install screen khud khul jayegi.
+- Sach: **Android khud install nahi karne deta** — aakhir mein ek tap **Install** tumhe dabana padega. Lekin download app ke andar se hi hoga, alag se APK mangna/download karna nahi padega.
+- Naya version na ho to saaf message: **"Tumhara version sabse naya hai."**
+- `version.json` mein ab APK ka direct URL (`apk`) bhi hai.
 
 ## 2.8 mein fix (message dusri side nahi gaya)
 
@@ -50,7 +56,7 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Apna message **kabhi bhi khud delete** (dono taraf se).
 - **Restore**: delete hui chat kab bheji/seen/delete — detail ke saath, Restore ya permanent delete.
 - **Typing indicator**, **online/last seen**, **Block/Unblock**, **call history**, **Mic test**.
-- **Update button**: naya version check karke update page kholta hai. APK khud install nahi hota, Android permission mangega ("unknown app" par Install anyway).
+- **Update button**: naya version ho to app ke andar se hi APK download karke Android install screen khol deta hai. Ek tap Install tumhe dabana padega, Android khud install nahi karne deta.
 
 ## Kaise chalaye
 
