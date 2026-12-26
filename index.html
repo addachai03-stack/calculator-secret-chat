@@ -51,6 +51,21 @@ main{flex:1;min-width:0;overflow:auto;padding:14px}
 #callBox button{background:#fff;color:#000;border-color:#fff;border-radius:999px;padding:12px 18px}
 #callBox .row{flex-wrap:wrap;justify-content:center;margin-top:auto;padding-bottom:8px}
 #hangBtn{background:#000;color:#fff;border-color:#fff}
+
+#menuBtn{font-size:26px;line-height:1;padding:8px 14px;flex:none}
+header b{flex:1}
+#drawer{position:fixed;inset:0;z-index:60;visibility:hidden;transition:visibility .25s}
+#drawer.open{visibility:visible}
+#drawerBg{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .25s}
+#drawer.open #drawerBg{opacity:.55}
+#drawerPanel{position:absolute;top:0;left:0;bottom:0;width:78%;max-width:300px;background:#fff;color:#000;border-right:3px solid #000;padding:16px 14px;display:flex;flex-direction:column;gap:8px;overflow:auto;transform:translateX(-105%);transition:transform .25s ease}
+#drawer.open #drawerPanel{transform:translateX(0)}
+#drawerPanel .prof{display:flex;align-items:center;gap:12px;border-bottom:2px solid #000;padding-bottom:14px;margin-bottom:6px}
+#drawerPanel .prof .name{font-weight:800;font-size:19px}
+#drawerPanel button{text-align:left;background:#fff;color:#000;font-size:16px;padding:12px}
+#drawerPanel button.active{background:#000;color:#fff}
+#drawerPanel hr{border:0;border-top:2px solid #000;width:100%}
+#drawerClose{align-self:flex-end;text-align:center!important}
 #verWarn{border:2px solid #000;border-radius:10px;padding:10px;margin:10px 0;font-weight:700}
 @media(max-width:700px){
  #layout{flex-direction:column-reverse}
@@ -63,7 +78,25 @@ main{flex:1;min-width:0;overflow:auto;padding:14px}
 </style>
 </head>
 <body>
-<header><b>Calculator</b><span id="status" class="small">Offline</span><button id="updateBtn">Update</button></header>
+<header><button id="menuBtn" title="Menu kholo" aria-label="Menu kholo">☰</button><b>Calculator</b><span id="status" class="small">Offline</span><button id="updateBtn">Update</button></header>
+
+<div id="drawer">
+<div id="drawerBg"></div>
+<aside id="drawerPanel">
+<button id="drawerClose" class="white" title="Menu band karo">✕</button>
+<div class="prof"><div class="avatar" id="drawerAvatar">?</div><div><div class="name" id="drawerName">Calculator</div><div class="meta" id="drawerVer"></div></div></div>
+<button data-dview="chats" class="active">Chats</button>
+<button data-dview="nearby">Nearby</button>
+<button data-dview="calls">Calls</button>
+<button data-dview="restore">Restore</button>
+<button data-dview="settings">Settings</button>
+<hr>
+<button id="ringBtnD">Ring awaaz: ON</button>
+<button id="micTestD">Mic test karo</button>
+<p id="micMsgD" class="small" style="margin:0"></p>
+<button id="updateBtnD">Update check karo</button>
+</aside>
+</div>
 
 <section id="join" class="wrap" style="padding:14px;width:100%">
 <div class="card">
@@ -163,7 +196,7 @@ main{flex:1;min-width:0;overflow:auto;padding:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='2.4';
+const APP_VERSION='2.5';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
@@ -221,9 +254,16 @@ function showView(v){
  currentView=v;
  ['chats','room','nearby','calls','restore','settings'].forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
  document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v||(v==='room'&&b.dataset.view==='chats')));
+ document.querySelectorAll('#drawerPanel button[data-dview]').forEach(b=>b.classList.toggle('active',b.dataset.dview===v||(v==='room'&&b.dataset.dview==='chats')));
  render();
 }
 document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+function openDrawer(){$('drawer').classList.add('open');}
+function closeDrawer(){$('drawer').classList.remove('open');}
+$('menuBtn').onclick=openDrawer;
+$('drawerClose').onclick=closeDrawer;
+$('drawerBg').onclick=closeDrawer;
+document.querySelectorAll('#drawerPanel button[data-dview]').forEach(b=>b.onclick=()=>{showView(b.dataset.dview);closeDrawer();});
 $('backBtn').onclick=()=>showView('chats');
 $('search').addEventListener('input',render);
 
@@ -233,6 +273,10 @@ function render(){
  $('meInfo').textContent=myName?('Main: '+myName+' • v'+APP_VERSION):'';
  $('verInfo').textContent='Version '+APP_VERSION;
  $('ringBtn').textContent='Ring awaaz: '+(ringOn?'ON':'OFF');
+ $('ringBtnD').textContent='Ring awaaz: '+(ringOn?'ON':'OFF');
+ $('drawerName').textContent=myName||'Calculator';
+ $('drawerAvatar').textContent=(myName||'?').trim().charAt(0).toUpperCase()||'?';
+ $('drawerVer').textContent='Version '+APP_VERSION;
  const q=($('search').value||'').toLowerCase();
  const sorted=[...contacts].sort((a,b)=>((lastMsg(b.uid)||{}).sentAt||b.lastSeen||0)-((lastMsg(a.uid)||{}).sentAt||a.lastSeen||0));
  $('chatList').innerHTML=sorted.filter(c=>c.name.toLowerCase().includes(q)).map(c=>{
@@ -332,6 +376,7 @@ async function micTest(msgEl){
 }
 $('micTest').onclick=()=>micTest($('micMsg'));
 $('micTest2').onclick=()=>micTest($('micMsg2'));
+$('micTestD').onclick=()=>micTest($('micMsgD'));
 
 /* ---------- EK connection, dono taraf same ----------
    Purani galti: dono taraf alag connection bante the, ek band ho jaye
@@ -619,10 +664,12 @@ $('saveSet').onclick=()=>{
  localStorage.setItem('calc_identity',JSON.stringify(identity));
  location.reload();
 };
-$('ringBtn').onclick=()=>{
+function toggleRing(){
  ringOn=!ringOn;localStorage.setItem('calc_ring',ringOn?'on':'off');
  if(!ringOn)stopRing();render();
-};
+}
+$('ringBtn').onclick=toggleRing;
+$('ringBtnD').onclick=toggleRing;
 if(identity){$('name').value=identity.name||'';$('room').value=identity.room||'';join();}
 
 /* ---------- chat bhejna ---------- */
@@ -850,6 +897,7 @@ async function checkUpdate(btn){
 }
 $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
 $('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));
+$('updateBtnD').onclick=()=>checkUpdate($('updateBtnD'));
 render();
 </script>
 </body>

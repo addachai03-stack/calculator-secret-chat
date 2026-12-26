@@ -1,10 +1,10 @@
-# Calculator — Chat + Call (version 2.4)
+# Calculator — Chat + Call (version 2.5)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.4).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.5).
 
 ## Design (WhatsApp jaisa, look alag)
 
-- **Sidebar**: Chats / Nearby / Calls / Restore / Settings. Phone par ye neeche ki patti ban jata hai.
+- **Sidebar**: homepage ke upar-left mein bada **☰** button hai, dabane par bayein se drawer khulta hai — profile naam, Chats / Nearby / Calls / Restore / Settings, Ring ON/OFF, Mic test aur Update button. Neeche wali patti bhi hai.
 - **Chats homepage**: doston ki list, upar search, online wala hara... nahi, kaala dot, last message, unread ginti (badge).
 - Chat kholne par upar dost ka naam, online/last seen, Call / Video / Block button.
 
