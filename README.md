@@ -1,6 +1,15 @@
-# Calculator — Chat + Call (version 2.7)
+# Calculator — Chat + Call (version 2.8)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.7).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.8).
+
+## 2.8 mein fix (message dusri side nahi gaya)
+
+- **Asli wajah**: message ki id mein dot hota tha (`Date.now()+'-'+Math.random()`) aur dusri taraf ka safety check dot wali id reject kar deta tha — lekin "pahunch gaya" ack usse pehle bhej diya jata tha. Bhejne wale ko ✓ dikhta tha, dusri taraf message kabhi screen par aata hi nahi tha. Ab nayi id dot-free hai, purani dot wali id bhi accept hoti hai, aur ack tabhi jata hai jab message sach mein save ho jaye.
+- **Half-open connection**: khula dikhta hai par jawab nahi deta — 15 second pong na aaye to connection band karke nayi generation wali connection banti hai (bade uid wala bhi ab nayi bana sakta hai).
+- **Ack na mile to**: pehle usi connection par, phir nayi connection bana kar dobara bhejna. Phir bhi na jaye to message par **✗ nahi gaya + Dobara bhejo** button. Status hamesha saaf: … bhej raha hai / ✓ pahunch gaya / ✓✓ seen / ✗ nahi gaya.
+- **Accept-state mismatch** par message ab chup-chaap nahi girta: block ke alawa har haal mein message liya aur dikhaya jata hai, dost list mein na ho to jod liya jata hai.
+- Purana delivered-par-seen-nahi message connection judte hi ek baar dobara jata hai (duplicate dusri taraf rukta hai), taaki purane atke message bhi pahunch jayein.
+- Settings mein **Connection check**: dost online hai ya nahi, connection khula hai ya nahi, aakhri jawab kab aaya, dono ka version.
 
 ## 2.7 mein fix (audit round 2)
 

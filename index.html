@@ -172,6 +172,12 @@ header b{flex:1}
 <button id="updateBtn2" class="white" style="width:100%">Update check karo</button>
 <p class="small" id="verInfo"></p><p class="small">Dhyaan do: app band ho to call/message ki notification nahi aayegi. Ring aur message ke liye app khula rakho; message ruk kar app khulte hi aa jayega.</p>
 </div>
+<div class="card">
+<h3 style="margin:4px 0">Connection check</h3>
+<div id="connCheck" class="small">Check ho raha hai...</div>
+<button id="connCheckBtn" class="white" style="width:100%;margin-top:8px">Connection check karo</button>
+<p class="small">Message na jaye to yahan dekho: dost online hai ya nahi, connection khula hai ya nahi, aur dono ka version same hai ya nahi.</p>
+</div>
 </section>
 
 </div>
@@ -196,7 +202,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='2.7';
+const APP_VERSION='2.8';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
@@ -217,7 +223,7 @@ const lastPong={};
 const conns={};        // uid -> EK hi data connection (dono taraf same)
 const queues={};       // uid -> connection khulne tak ruke hue payload
 const ackTimers={};    // message id -> dobara bhejne ka timer
-const seenIds=new Set(messages.map(m=>m.id)); // duplicate message rokna
+const seenIds=new Set([...messages,...vault].map(m=>m.id)); // duplicate message rokna
 let saveWarned=false;
 const save=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=messages.slice(-500);
  const put=()=>{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));};
@@ -234,6 +240,12 @@ const myPeerId=()=>'calculator-u-'+uid;
 const isContact=u=>contacts.some(c=>c.uid===u);
 const isBlocked=u=>blocked.includes(u);
 const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
+/* Message id mein dot bhi chalega: purani id Date.now()+'-'+Math.random()
+   se banti thi jisme dot hota tha, aur safeId use reject kar deta tha —
+   ack ja chuka hota tha par message dusri taraf dikhta hi nahi tha. */
+const safeMsgId=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(v);
+const newMsgId=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+const connGen={};      // uid -> sabse nayi connection generation jo dekhi
 const isOnline=u=>{const c=conns[u];return !!(c&&c.open&&(Date.now()-(lastPong[u]||0)<15000));};
 function updateStatus(){
  if(!peerOpen){$('status').textContent='Jud raha hai...';return;}
@@ -312,10 +324,11 @@ function render(){
   $('msgs').innerHTML=list.map(m=>{
    let cd='';
    if(m.seenAt){const left=Math.max(0,60-Math.floor((Date.now()-m.seenAt)/1000));cd=' • delete hone mein '+left+'s';}
-   const tick=m.fromUid===uid?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':' … bhej raha hai')):'';
+   const tick=m.fromUid===uid?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':(m.failed?' ✗ nahi gaya':' … bhej raha hai'))):'';
    const body=(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo">`:esc(m.text);
+   const retry=(m.fromUid===uid&&m.failed&&!m.delivered)?`<br><button class="delbtn" onclick="resendMsg('${m.id}')">Dobara bhejo</button>`:'';
    const del=m.fromUid===uid?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
-   return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${del}</div>`;
+   return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${retry}${del}</div>`;
   }).join('')||'<p>Abhi koi message nahi hai. Pehla message bhejo.</p>';
   const nearBottom=$('msgs').scrollHeight-$('msgs').scrollTop-$('msgs').clientHeight<160;
   if(nearBottom||window._forceScroll)$('msgs').scrollTop=$('msgs').scrollHeight;
@@ -324,6 +337,22 @@ function render(){
  $('vault').innerHTML=vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>';
  $('callHist').innerHTML=calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>';
  $('requests').innerHTML=pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join('');
+ const cc=$('connCheck');
+ if(cc){
+  const pend=messages.filter(m=>m.fromUid===uid&&!m.delivered&&!m.failed).length;
+  const fail=messages.filter(m=>m.fromUid===uid&&m.failed&&!m.delivered).length;
+  cc.innerHTML='Main: <b>'+esc(myName||'—')+'</b> • Mera version: <b>'+APP_VERSION+'</b><br>'
+   +'Meri connection: <b>'+(peerOpen?'jud gayi hai':'nahi judi — internet check karo')+'</b><br>'
+   +(contacts.length?contacts.map(c=>{
+     const cn=conns[c.uid];const ago=lastPong[c.uid]?Math.round((Date.now()-lastPong[c.uid])/1000)+' second pehle':'kabhi nahi';
+     return 'Dost <b>'+esc(c.name)+'</b>: '+(isOnline(c.uid)?'online hai':'offline lag raha hai')
+      +' • Connection: '+(cn?(cn.open?'khula hai':'jud raha hai'):'band hai')
+      +' • Aakhri jawab: '+ago
+      +' • Dost ka version: '+(c.version||'pata nahi')
+      +(c.version&&c.version!==APP_VERSION?' ⚠ version alag hai, dono par naya version lagao':'');
+    }).join('<br>'):'Abhi koi dost nahi hai.')
+   +'<br>Ruke hue message: '+pend+' • Nahi gaye: '+fail;
+ }
  $('people').innerHTML=nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>';
 }
 window.restoreMsg=i=>{const m=vault.splice(i,1)[0];m.seenAt=null;messages.push(m);save();render();};
@@ -369,15 +398,22 @@ setInterval(()=>{
 setInterval(()=>{
  if(!peerOpen)return;
  contacts.forEach(c=>{
+  if(isBlocked(c.uid))return;
   const conn=conns[c.uid];
   if(conn&&conn.open){try{conn.send({kind:'ping',uid});}catch(e){}}
-  else if(!isBlocked(c.uid))ensureConn(c);
+  /* khula dikhne wala par jawab na dene wala (half-open) connection
+     ensureConn ke andar pakda jata hai aur naya banta hai */
+  ensureConn(c);
  });
  updateStatus();
 },5000);
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden||!peerOpen)return;
- contacts.forEach(c=>{if(!conns[c.uid]||!conns[c.uid].open)ensureConn(c);});
+ /* screen band/background mein connection mar sakta hai: wapas aate hi
+    har dost ka connection pakka check karo, atka ho to naya banao */
+ contacts.forEach(c=>{if(!isBlocked(c.uid))ensureConn(c);});
+ if(currentView==='room'&&currentContact)markSeen(currentContact.uid);
+ render();
 });
 /* ---------- media / mic ---------- */
 async function getMedia(video){
@@ -406,20 +442,25 @@ $('micTestD').onclick=()=>micTest($('micMsgD'));
    queue + delivery-ack + retry se jata hai. */
 function registerConn(c,contactUid){
  if(!contactUid||contactUid===uid)return;
- /* Glare fix: dono taraf se connection bane to hamesha chhote uid wale
-    ki banayi connection jeetegi, dusri band hogi. Pehle jo pehle khula
-    wahi register hota tha aur dusri taraf usi ko band kar deti thi —
-    isiliye dono ko dost offline dikhta tha aur call signal atakta tha. */
- const initiator=(c.metadata&&c.metadata.from)||contactUid;
- const preferred=initiator===(uid<contactUid?uid:contactUid);
+ /* Kaunsi connection jeetegi:
+    - Nayi generation (gen) wali hamesha jeetegi. Half-open (khula dikhta
+      hai par jawab nahi deta) connection ko badalne ka yahi raasta hai;
+      purane glare-rule mein bade uid wala naya connection bana hi nahi
+      sakta tha, dusri taraf use band kar deti thi.
+    - Gen barabar/na ho (purana version) to chhote uid wale ki banayi
+      connection jeetegi, lekin purani atki (jawab band) ho to nayi legi. */
+ const gen=(c.metadata&&c.metadata.gen)||c._calcGen||0;
+ if(gen)connGen[contactUid]=Math.max(connGen[contactUid]||0,gen);
  const old=conns[contactUid];
  if(old&&old!==c){
-  const oldInit=(old.metadata&&old.metadata.from)||contactUid;
-  const oldPreferred=oldInit===(uid<contactUid?uid:contactUid);
-  if(oldPreferred&&!preferred){try{c.close();}catch(e){}return;}
-  if(oldPreferred&&preferred&&(old.open||old._calcConnecting)){try{c.close();}catch(e){}return;}
+  const oldGen=old._calcGen||(old.metadata&&old.metadata.gen)||0;
+  const oldHealthy=old.open&&(Date.now()-(lastPong[contactUid]||0)<15000);
+  if(gen&&oldGen&&gen<oldGen){try{c.close();}catch(e){}return;}
+  if(gen&&oldGen&&gen===oldGen&&(old.open||old._calcConnecting)){try{c.close();}catch(e){}return;}
+  if(!gen&&oldHealthy){try{c.close();}catch(e){}return;}
   try{old.close();}catch(e){}
  }
+ c._calcGen=gen;
  conns[contactUid]=c;
  if(c._calcSetup)return;c._calcSetup=true;c._calcUid=contactUid;
  c.on('data',d=>{lastPong[contactUid]=Date.now();handleData(d,c);});
@@ -436,18 +477,26 @@ function registerConn(c,contactUid){
 function flushQueue(u){
  const c=conns[u];if(!c||!c.open)return;
  (queues[u]||[]).splice(0).forEach(p=>{try{c.send(p);}catch(e){}});
- /* ack retry khatm ho chuka message bhi dost ke online aate hi jaye */
- messages.filter(m=>m.withUid===u&&m.fromUid===uid&&!m.delivered)
-  .forEach(m=>{try{c.send({kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt});}catch(e){}armAck(m,0);});
+ /* ack retry khatm ho chuka message bhi dost ke online aate hi jaye.
+    Purane version mein ack aa gaya tha par message dusri taraf gir gaya
+    tha, isliye delivered-par-seen-nahi wala purana message bhi ek baar
+    dobara bhejo — dusri taraf duplicate khud ruk jata hai. */
+ messages.filter(m=>m.withUid===u&&m.fromUid===uid&&!m.failed&&(!m.delivered||(!m.seenAt&&Date.now()-(m.sentAt||0)<7*24*3600*1000)))
+  .forEach(m=>{try{c.send({kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});}catch(e){}armAck(m);});
 }
 function ensureConn(contact){
- if(!contact||!peer)return null;
+ if(!contact||!peer||!peerOpen)return null;
  let c=conns[contact.uid];
- if(c&&c.open)return c;
+ /* khula hai AUR jawab bhi aa raha hai tabhi theek mano. Khula dikhta
+    hai par 15 second se pong nahi aaya = half-open, message us par
+    chup-chaap gir jata tha. Aisi connection band karke nayi banao. */
+ if(c&&c.open&&(Date.now()-(lastPong[contact.uid]||0)<15000))return c;
  if(c&&c._calcConnecting&&Date.now()-(c._calcSince||0)<10000)return c;
- if(c){try{c.close();}catch(e){}delete conns[contact.uid];} // atki connection saaf
- c=peer.connect(contact.peerId,{reliable:true,metadata:{from:uid}});
- c._calcConnecting=true;c._calcSince=Date.now();
+ if(c){try{c.close();}catch(e){}delete conns[contact.uid];delete lastPong[contact.uid];}
+ const gen=Math.max(Date.now(),(connGen[contact.uid]||0)+1);
+ connGen[contact.uid]=gen;
+ c=peer.connect(contact.peerId,{reliable:true,metadata:{from:uid,gen,version:APP_VERSION}});
+ c._calcConnecting=true;c._calcSince=Date.now();c._calcGen=gen;
  registerConn(c,contact.uid);
  c.on('open',()=>{
   c._calcConnecting=false;
@@ -461,23 +510,40 @@ function sendReliable(u,payload){
  const c=conns[u];
  if(c&&c.open){try{c.send(payload);return;}catch(e){}}
  if(['typing','ping','pong'].includes(payload.kind))return; // purana typing baad mein na jaye
- (queues[u]=queues[u]||[]).push(payload);
+ queues[u]=(queues[u]||[]).filter(q=>!(payload.id&&q.id===payload.id&&q.kind===payload.kind));
+ queues[u].push(payload);
  const contact=contacts.find(x=>x.uid===u);
  if(contact)ensureConn(contact);
 }
-/* message ack na mile to dobara bhejo (receiver duplicate rokta hai) */
-function armAck(m,tries){
+/* message ack na mile to dobara bhejo (receiver duplicate rokta hai).
+   Pehle retry usi connection par, phir nayi connection bana kar —
+   half-open connection par bhejte rehne se message kabhi nahi jata tha.
+   Phir bhi na jaye to message par ✗ nahi gaya + Dobara bhejo button. */
+function forceReconnect(u){
+ const contact=contacts.find(x=>x.uid===u);if(!contact)return;
+ const c=conns[u];
+ if(c){try{c.close();}catch(e){}delete conns[u];delete lastPong[u];}
+ ensureConn(contact);
+}
+function armAck(m){
  clearTimeout(ackTimers[m.id]);
  ackTimers[m.id]=setTimeout(()=>{
   const cur=messages.find(x=>x.id===m.id);
-  if(!cur||cur.delivered)return;
-  if(tries>=6){render();return;}
-  const c=conns[m.withUid];
-  if(c&&!c.open)delete conns[m.withUid]; // atki connection saaf, nayi bane
-  sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt});
-  armAck(m,tries+1);
+  if(!cur||cur.delivered||cur.failed)return;
+  cur.tries=(cur.tries||0)+1;
+  if(cur.tries>6){cur.failed=true;save();render();return;}
+  if(cur.tries>=2&&callWithUid!==cur.withUid)forceReconnect(cur.withUid);
+  sendReliable(cur.withUid,{kind:cur.photo?'photo':'msg',uid,id:cur.id,from:cur.from,text:cur.text,photo:cur.photo,sentAt:cur.sentAt,version:APP_VERSION});
+  save();render();armAck(cur);
  },4000);
 }
+window.resendMsg=id=>{
+ const m=messages.find(x=>x.id===id);if(!m)return;
+ m.failed=false;m.tries=0;save();render();
+ forceReconnect(m.withUid);
+ sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});
+ armAck(m);
+};
 
 function handleData(d,c){
  if(!d||!safeId(d.uid)||d.uid===uid)return;
@@ -502,7 +568,34 @@ function handleData(d,c){
   if(isContact(d.uid)){upsertContact({uid:d.uid,name:d.name,peerId:d.peerId,version:d.version,lastSeen:Date.now()});flushQueue(d.uid);}
   updateStatus();render();return;
  }
- if(!isContact(d.uid))return; // accept ke bina chat/call-signal nahi
+ /* Message har haal mein lo (block ke alawa): accept/friend state
+    mismatch par pehle message chup-chaap gir jata tha aur bhejne wale
+    ko pata bhi nahi chalta tha. Dost list mein na ho to jod lo. */
+ if(d.kind==='msg'||d.kind==='photo'){
+  if(!safeMsgId(d.id))return; // galat id: ack mat bhejo, sender ko pata chale
+  registerConn(c,d.uid);lastPong[d.uid]=Date.now();
+  if(!isContact(d.uid))
+   upsertContact({uid:d.uid,name:d.from||'Dost',peerId:'calculator-u-'+d.uid,version:d.version,lastSeen:Date.now()});
+  if(!seenIds.has(d.id)){
+   seenIds.add(d.id);
+   const inRoom=!document.hidden&&currentView==='room'&&currentContact&&currentContact.uid===d.uid;
+   const m={id:d.id,from:d.from||'Dost',fromUid:d.uid,text:d.text||'',photo:(d.photo&&String(d.photo).startsWith('data:image/'))?d.photo:null,sentAt:d.sentAt||Date.now(),seenAt:inRoom?Date.now():null,withUid:d.uid};
+   messages.push(m);save();render();
+   if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
+  }
+  /* ack tab bhejo jab message sach mein save ho gaya ho (ya duplicate ho).
+     Pehle ack pehle jata tha, message baad mein gir jata tha. */
+  sendReliable(d.uid,{kind:'delivered',uid,id:d.id});
+  return;
+ }
+ if(d.kind==='delivered'||d.kind==='seen'){
+  registerConn(c,d.uid);lastPong[d.uid]=Date.now();
+  const m=messages.find(x=>x.id===d.id);
+  if(m){m.delivered=true;m.failed=false;clearTimeout(ackTimers[m.id]);
+   if(d.kind==='seen'&&!m.seenAt)m.seenAt=d.seenAt;save();render();}
+  return;
+ }
+ if(!isContact(d.uid))return; // accept ke bina call-signal nahi
  registerConn(c,d.uid);
  const e=contacts.find(x=>x.uid===d.uid);if(e){e.lastSeen=Date.now();save();}
  if(d.kind==='typing'){
@@ -510,20 +603,6 @@ function handleData(d,c){
    $('typing').textContent=d.name+' likh raha hai...';
    clearTimeout(window._tt);window._tt=setTimeout(()=>$('typing').textContent='',2500);
   }
- }
- if(d.kind==='msg'||d.kind==='photo'){
-  sendReliable(d.uid,{kind:'delivered',uid,id:d.id});
-  if(seenIds.has(d.id))return; // retry wala duplicate
-  seenIds.add(d.id);
-  if(!safeId(d.id))return;
-  const inRoom=!document.hidden&&currentView==='room'&&currentContact&&currentContact.uid===d.uid;
-  const m={id:d.id,from:d.from,fromUid:d.uid,text:d.text||'',photo:d.photo||null,sentAt:d.sentAt,seenAt:inRoom?Date.now():null,withUid:d.uid};
-  messages.push(m);save();render();
-  if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
- }
- if(d.kind==='delivered'||d.kind==='seen'){
-  const m=messages.find(x=>x.id===d.id);
-  if(m){m.delivered=true;if(d.kind==='seen'&&!m.seenAt)m.seenAt=d.seenAt;save();render();}
  }
  if(d.kind==='delete'){
   const m=messages.find(x=>x.id===d.id);
@@ -715,14 +794,23 @@ function toggleRing(){
 }
 $('ringBtn').onclick=toggleRing;
 $('ringBtnD').onclick=toggleRing;
+$('connCheckBtn').onclick=()=>{
+ contacts.forEach(c=>{
+  if(isBlocked(c.uid))return;
+  const cn=conns[c.uid];
+  if(cn&&cn.open){try{cn.send({kind:'ping',uid});}catch(e){}}
+  ensureConn(c);
+ });
+ render();setTimeout(render,1500);
+};
 if(identity){$('name').value=identity.name||'';$('room').value=identity.room||'';join();}
 
 /* ---------- chat bhejna ---------- */
 function sendMessage(m){
  if(isBlocked(m.withUid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return false;}
  messages.push(m);seenIds.add(m.id);save();render();
- sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt});
- armAck(m,0);
+ sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});
+ m.tries=0;armAck(m);
  const c=conns[m.withUid];
  if(!c||!c.open)$('typing').textContent='Dost offline lag raha hai — message ruk kar jayega, app khulte hi pahunch jayega.';
  return true;
@@ -730,7 +818,7 @@ function sendMessage(m){
 $('sendBtn').onclick=()=>{
  const text=$('text').value.trim();if(!text||!currentContact)return;
  if(text.length>4000){alert('Message bahut lamba hai. Chhota karke bhejo.');return;}
- sendMessage({id:Date.now()+'-'+Math.random(),from:myName,fromUid:uid,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
+ sendMessage({id:newMsgId(),from:myName,fromUid:uid,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
  $('text').value='';
 };
 $('text').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendBtn').click();});
@@ -752,7 +840,7 @@ $('photoInput').onchange=()=>{
   const cv=document.createElement('canvas');
   cv.width=Math.round(img.width*scale);cv.height=Math.round(img.height*scale);
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  sendMessage({id:Date.now()+'-'+Math.random(),from:myName,fromUid:uid,text:'',photo:cv.toDataURL('image/jpeg',0.7),sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
+  sendMessage({id:newMsgId(),from:myName,fromUid:uid,text:'',photo:cv.toDataURL('image/jpeg',0.7),sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
  };
  const url=URL.createObjectURL(f);
  img.addEventListener('load',()=>URL.revokeObjectURL(url));
