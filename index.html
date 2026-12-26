@@ -286,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.3';
+const APP_VERSION='3.4';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -425,20 +425,31 @@ function applyAdminConfig(){
  if(adminCfg.msgSound&&SOUNDS.some(x=>x.id===adminCfg.msgSound))msgSoundId=adminCfg.msgSound;
  render();
 }
+let adminCfgFetching=false;
 async function fetchAdminConfig(){
- for(let attempt=0;attempt<3;attempt++){
+ if(adminCfgFetching)return;
+ adminCfgFetching=true;
+ let changed=false;
  try{
-  const r=await fetch(CONFIG_URL+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
-  if(!r.ok)throw new Error('no');
-  const j=await r.json();
-  adminCfg=normalizeAdminConfig(j);
-  adminCfgAt=Date.now();
-  try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
-      localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
-  break;
- }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1500*(attempt+1)));}
- }
- applyAdminConfig();
+  for(let attempt=0;attempt<3;attempt++){
+  try{
+   /* ?t= har baar alag: GitHub CDN ki purani cached config na mile */
+   const r=await fetch(CONFIG_URL+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});
+   if(!r.ok)throw new Error('no');
+   const j=await r.json();
+   const next=normalizeAdminConfig(j);
+   /* sirf badli ho tabhi lagao/render karo — battery/data bache,
+      screen flicker na ho; badli ho to bina refresh turant lage */
+   changed=JSON.stringify(next)!==JSON.stringify(adminCfg);
+   adminCfg=next;
+   adminCfgAt=Date.now();
+   try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
+       localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
+   break;
+  }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1000*(attempt+1)));}
+  }
+ }finally{adminCfgFetching=false;}
+ if(changed)applyAdminConfig();
 }
 
 let restoreUnlocked=false,pinChanging=false,pinFails=0,pinLockUntil=0;
@@ -1670,7 +1681,9 @@ $('adminGateRetry').onclick=fetchAdminConfig;
 $('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
 applyAdminConfig();
 fetchAdminConfig();
-setInterval(fetchAdminConfig,5*60*1000);
+/* setting badle to bina refresh 10 second ke andar lage (app khula ho tab;
+   band/background mein check nahi, wapas aate hi visibilitychange check karta hai) */
+setInterval(()=>{if(!document.hidden)fetchAdminConfig();},10000);
 window.addEventListener('online',fetchAdminConfig);
 render();
 </script>

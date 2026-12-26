@@ -1,10 +1,10 @@
-# Calculator — Chat + Call (version 3.3)
+# Calculator — Chat + Call (version 3.4)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.3).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.4).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
-- App khulte hi GitHub repo ki `config.json` padhti hai (Admin Panel ki setting wahi file mein jati hai), phir har 5 minute aur app par wapas aane par dobara check karti hai. Internet na ho to pichhli save hui setting chalegi; setting kabhi mili hi na ho to default chalega — app chalu rahega, band nahi hoga.
+- App khulte hi GitHub repo ki `config.json` padhti hai (Admin Panel ki setting wahi file mein jati hai), phir har 10 second (app khula ho tab, bina refresh setting turant lagti hai) aur app par wapas aane par dobara check karti hai. Internet na ho to pichhli save hui setting chalegi; setting kabhi mili hi na ho to default chalega — app chalu rahega, band nahi hoga.
 - **Sach mein lagne wale controls**: App chalu/band, Maintenance screen, Force Update (update screen + yahin se download), `min_version` se purana version rokna, Mode (Normal / Privacy — chat preview chhupa, typing aur Nearby band / App Band / Call Focus — sirf call, message band), Announcement banner, chat/photo/voice note/typing/message delete/Nearby/request band-chalu, call/audio call/video call band-chalu, ring aur vibration band-chalu, secret code aur Restore PIN band-chalu, call ring aur message tone ki awaaz (`call_sound`/`message_tone` mein `snd1`-`snd100`, number, ya `Hard Tone 05` jaisa naam), aur message ki zyada-se-zyada lambai.
 - Panel se config badalne ke baad woh `config.json` GitHub repo mein push karni hogi, tabhi phone wali app use padhegi. Panel ke andar setting save karne se akele phone par asar nahi hoga.
 - `call_sound`/`message_tone`/`ring_on` mein `null` rakho to user ki apni chuni hui awaaz chalegi; panel se value set kar do to panel wali awaaz lagegi.
