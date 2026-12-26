@@ -82,6 +82,9 @@ header b{flex:1}
 .chiprow button.active{background:#000;color:#fff}
 .pinbox input{text-align:center;font-size:24px;letter-spacing:8px}
 #verWarn{border:2px solid #000;border-radius:10px;padding:10px;margin:10px 0;font-weight:700}
+#adminGate{position:fixed;inset:0;background:#fff;color:#000;z-index:90;padding:18px 14px;overflow:auto}
+#adminGate .card{max-width:420px;margin:10vh auto;text-align:center}
+#adminBanner{border-bottom:2px solid #000;padding:10px 14px;font-weight:700;text-align:center}
 @media(max-width:700px){
  #layout{flex-direction:column-reverse}
  #sidebar{width:auto;border-right:0;border-top:2px solid #000;flex-direction:row;padding:6px;overflow-x:auto}
@@ -112,6 +115,16 @@ header b{flex:1}
 <button id="updateBtnD">Update check karo</button>
 </aside>
 </div>
+
+<div id="adminGate" class="hidden"><div class="card">
+<h2 style="margin:4px 0">Calculator</h2>
+<h3 id="adminGateTitle" style="margin:4px 0">App band hai</h3>
+<p id="adminGateMsg" class="small"></p>
+<button id="adminGateUpdate" class="hidden" style="width:100%">Abhi update karo</button>
+<button id="adminGateRetry" class="white" style="width:100%;margin-top:8px">Dobara check karo</button>
+<p class="small">Ye setting Admin Panel se lagi hai. Panel se badalte hi app khulne par nayi setting lag jayegi.</p>
+</div></div>
+<div id="adminBanner" class="hidden"></div>
 
 <div id="lockScreen">
 <div class="card">
@@ -245,6 +258,12 @@ header b{flex:1}
 <button id="lockNowBtn" class="white" style="width:100%;margin-top:8px">Abhi chat lock karo</button>
 </div>
 <div class="card">
+<h3 style="margin:4px 0">Admin Panel setting</h3>
+<p class="small" id="adminCfgInfo">Admin setting check ho rahi hai...</p>
+<button id="adminCfgBtn" class="white" style="width:100%">Admin setting dobara check karo</button>
+<p class="small">App khulte hi Admin Panel ki config (GitHub repo ki config.json) padhi jati hai. Internet na ho to pichhli save hui setting chalti hai.</p>
+</div>
+<div class="card">
 <h3 style="margin:4px 0">Connection check</h3>
 <div id="connCheck" class="small">Check ho raha hai...</div>
 <button id="connCheckBtn" class="white" style="width:100%;margin-top:8px">Connection check karo</button>
@@ -274,10 +293,11 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.1';
+const APP_VERSION='3.2';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
+const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
 let uid=localStorage.getItem('calc_uid');
 if(!uid){uid=Math.random().toString(36).slice(2,10);localStorage.setItem('calc_uid',uid);}
@@ -291,6 +311,145 @@ let contacts=jarr('calc_contacts').filter(c=>c&&c.uid&&c.peerId);
 let blocked=jarr('calc_blocked').filter(u=>typeof u==='string');
 let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
+
+/* ---------- Admin Panel config ----------
+   Panel ki config.json GitHub repo se padhi jati hai. Panel ka export
+   {settings:{...}} jaisa bhi ho sakta hai aur seedhi flat config bhi —
+   dono format samjhe jate hain, aur key ke aam naam (app_on/appOn/
+   maintenance/force_update/mode...) sab chalte hain. Internet na ho to
+   pichhli save hui config chalti hai; kabhi config mili hi na ho to
+   default (app chalu) chalega, app band nahi hoga. */
+/*ADMIN_CONFIG_START*/
+const ADMIN_DEFAULTS={appOn:true,maintenance:false,forceUpdate:false,minVersion:'',
+ mode:'normal',announcement:'',chat:true,photo:true,voice:true,typing:true,
+ deleteMsg:true,nearby:true,requests:true,call:true,audioCall:true,videoCall:true,
+ ring:null,vibration:true,secretCode:true,restorePin:true,
+ callSound:null,msgSound:null,maxMsgLen:4000};
+function cfgBool(v,d){
+ if(v===undefined||v===null||v==='')return d;
+ if(typeof v==='boolean')return v;
+ if(typeof v==='number')return v!==0;
+ const t=String(v).trim().toLowerCase();
+ if(['true','1','on','yes','haan','chalu','laga hai','laga','enabled','enable','khula'].includes(t))return true;
+ if(['false','0','off','no','nahi','band','disabled','disable','hatao'].includes(t))return false;
+ return d;
+}
+function cfgPick(o,names){
+ for(const n of names){if(o&&o[n]!==undefined&&o[n]!==null&&o[n]!=='')return o[n];}
+ return undefined;
+}
+function cfgSoundId(v){
+ if(v===undefined||v===null||v==='')return null;
+ if(typeof v==='number'&&v>=1&&v<=100)return 'snd'+Math.round(v);
+ const t=String(v).trim().toLowerCase();
+ let m=t.match(/^snd(\d{1,3})$/);if(m){const n=+m[1];return n>=1&&n<=100?'snd'+n:null;}
+ m=t.match(/^(hard|normal|medium)\s*tone\s*0*(\d{1,2})$/);
+ if(m){const base=m[1]==='hard'?0:m[1]==='normal'?34:67;const n=base+(+m[2]);
+  const max=m[1]==='hard'?34:33;return (+m[2])>=1&&(+m[2])<=max?'snd'+n:null;}
+ m=t.match(/^(\d{1,3})$/);if(m){const n=+m[1];return n>=1&&n<=100?'snd'+n:null;}
+ return null;
+}
+function normalizeAdminConfig(raw){
+ const out={...ADMIN_DEFAULTS};
+ if(!raw||typeof raw!=='object')return out;
+ /* panel export ke ghonsle kholo: {settings:{}} / {config:{}} / {data:{}} */
+ let o=raw;
+ for(let i=0;i<3;i++){
+  const inner=o.settings||o.config||o.data||o.controls;
+  if(inner&&typeof inner==='object'&&!Array.isArray(inner))o={...o,...inner};
+  else break;
+ }
+ out.appOn=cfgBool(cfgPick(o,['appOn','app_on','appEnabled','app_enabled','appChalu','app_chalu','enabled']),true);
+ out.maintenance=cfgBool(cfgPick(o,['maintenance','maintenanceMode','maintenance_mode','maintenanceOn','maintenance_on']),false);
+ out.forceUpdate=cfgBool(cfgPick(o,['forceUpdate','force_update','forceUpdateOn','force_update_on']),false);
+ const mv=cfgPick(o,['minVersion','min_version','minimumVersion','minimum_version']);
+ out.minVersion=mv===undefined?'':String(mv).trim();
+ let mode=String(cfgPick(o,['mode','appMode','app_mode','preset','presetMode'])||'normal').trim().toLowerCase().replace(/[\s_-]+/g,'');
+ if(mode==='privacy'||mode==='privacymode')out.mode='privacy';
+ else if(mode==='appband'||mode==='band'||mode==='off'||mode==='closed')out.mode='app-band';
+ else if(mode==='callfocus'||mode==='callonly')out.mode='call-focus';
+ else out.mode='normal';
+ const ann=cfgPick(o,['announcement','announce','banner','notice','adminMessage','admin_message','message']);
+ out.announcement=ann===undefined?'':String(ann).slice(0,300);
+ out.chat=cfgBool(cfgPick(o,['chat','chatEnabled','chat_enabled','chatOn','chat_on','messageEnabled','messages']),true);
+ out.photo=cfgBool(cfgPick(o,['photo','photoEnabled','photo_enabled','photoOn','photo_on']),true);
+ out.voice=cfgBool(cfgPick(o,['voice','voiceEnabled','voice_enabled','voiceNote','voice_note','voiceOn']),true);
+ out.typing=cfgBool(cfgPick(o,['typing','typingEnabled','typing_enabled','typingOn']),true);
+ out.deleteMsg=cfgBool(cfgPick(o,['deleteMsg','delete_msg','deleteEnabled','delete_enabled','messageDelete','deleteOn']),true);
+ out.nearby=cfgBool(cfgPick(o,['nearby','nearbyEnabled','nearby_enabled','nearbyOn']),true);
+ out.requests=cfgBool(cfgPick(o,['requests','requestEnabled','request_enabled','requestsOn','followRequest']),true);
+ out.call=cfgBool(cfgPick(o,['call','callEnabled','call_enabled','callOn','calls']),true);
+ out.audioCall=cfgBool(cfgPick(o,['audioCall','audio_call','audioCallEnabled','audio_call_enabled']),true);
+ out.videoCall=cfgBool(cfgPick(o,['videoCall','video_call','videoCallEnabled','video_call_enabled']),true);
+ out.ring=cfgBool(cfgPick(o,['ring','ringOn','ring_on','ringEnabled','soundOn','sound_on']),null);
+ out.vibration=cfgBool(cfgPick(o,['vibration','vibrate','vibrationOn','vibration_on']),true);
+ out.secretCode=cfgBool(cfgPick(o,['secretCode','secret_code','secretCodeEnabled','secret_code_enabled','chatLock','chat_lock','lockEnabled']),true);
+ out.restorePin=cfgBool(cfgPick(o,['restorePin','restore_pin','restorePinEnabled','restore_pin_enabled','pinEnabled']),true);
+ out.callSound=cfgSoundId(cfgPick(o,['callSound','call_sound','ringSound','ring_sound','callRing','ringtone','ringTone']));
+ out.msgSound=cfgSoundId(cfgPick(o,['msgSound','msg_sound','messageSound','message_sound','messageTone','message_tone','msgTone']));
+ const ml=Number(cfgPick(o,['maxMsgLen','max_msg_len','maxMessageLength','max_message_length']));
+ if(ml>=50&&ml<=20000)out.maxMsgLen=Math.round(ml);
+ return out;
+}
+function cmpVersion(a,b){
+ const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
+ for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);}
+ return 0;
+}
+function adminGateState(cfg,appVersion){
+ if(!cfg.appOn||cfg.mode==='app-band')return 'band';
+ if(cfg.maintenance)return 'maintenance';
+ if(cfg.forceUpdate)return 'force-update';
+ if(cfg.minVersion&&cmpVersion(cfg.minVersion,appVersion)>0)return 'force-update';
+ return '';
+}
+/*ADMIN_CONFIG_END*/
+let adminCfg=normalizeAdminConfig(jparse('calc_admin_config',null));
+let adminCfgAt=Number(localStorage.getItem('calc_admin_config_at')||0);
+const cfgGate=()=>adminGateState(adminCfg,APP_VERSION);
+const cfgChatOpen=()=>!cfgGate()&&adminCfg.chat&&adminCfg.mode!=='call-focus';
+function applyAdminConfig(){
+ const gate=cfgGate();
+ const gateEl=$('adminGate');
+ if(gate){
+  $('adminGateTitle').textContent=gate==='maintenance'?'Maintenance chal raha hai'
+   :gate==='force-update'?'Naya update zaroori hai':'App abhi band hai';
+  $('adminGateMsg').textContent=gate==='maintenance'
+   ?'App ki marammat chal rahi hai. Thodi der baad dobara kholo.'
+   :gate==='force-update'
+   ?'Purana version ab nahi chalega. Neeche Update dabao, naya version yahin se download hokar install hoga.'
+   :'Admin ne app abhi band rakha hai. Thodi der baad dobara kholo.';
+  $('adminGateUpdate').classList.toggle('hidden',gate!=='force-update');
+  gateEl.classList.remove('hidden');
+  stopRing();
+  if(currentCall||ringingCall||incomingInvite||outgoingInvite)endCallUI('',true);
+ }else gateEl.classList.add('hidden');
+ const banner=$('adminBanner');
+ if(adminCfg.announcement&&!gate){banner.textContent=adminCfg.announcement;banner.classList.remove('hidden');}
+ else banner.classList.add('hidden');
+ if(adminCfg.ring!==null){ringOn=adminCfg.ring;if(!ringOn)stopRing();}
+ if(adminCfg.callSound&&SOUNDS.some(x=>x.id===adminCfg.callSound))callSoundId=adminCfg.callSound;
+ if(adminCfg.msgSound&&SOUNDS.some(x=>x.id===adminCfg.msgSound))msgSoundId=adminCfg.msgSound;
+ const info=$('adminCfgInfo');
+ if(info)info.innerHTML='Mode: <b>'+esc(adminCfg.mode)+'</b> • App: <b>'+(adminCfg.appOn?'chalu':'band')+'</b>'
+  +' • Maintenance: <b>'+(adminCfg.maintenance?'laga hai':'nahi')+'</b>'
+  +' • Force update: <b>'+(adminCfg.forceUpdate?'laga hai':'nahi')+'</b><br>'
+  +(adminCfgAt?'Aakhri check: '+fmt(adminCfgAt):'Abhi tak Admin setting mili nahi, default chal raha hai (app chalu).');
+ render();
+}
+async function fetchAdminConfig(){
+ try{
+  const r=await fetch(CONFIG_URL+'?t='+Date.now(),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
+  if(!r.ok)throw new Error('no');
+  const j=await r.json();
+  adminCfg=normalizeAdminConfig(j);
+  adminCfgAt=Date.now();
+  try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
+      localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
+ }catch(e){/* internet nahi: pichhli save hui / default config chalegi */}
+ applyAdminConfig();
+}
+
 let restoreUnlocked=false,pinChanging=false,pinFails=0,pinLockUntil=0;
 let voiceAudio=null,voicePlayingId=null;
 let peerOpen=false,peerRetries=0,callState='',incomingInvite=null,outgoingInvite=null,inviteTimer=null,timerInt=null;
@@ -442,7 +601,7 @@ function playTone(snd,short){
   return notes.length*snd.step*1000;
  }catch(e){return 0;}
 }
-function previewSound(id){playTone(soundById(id),false);if(navigator.vibrate)navigator.vibrate(80);}
+function previewSound(id){playTone(soundById(id),false);if(adminCfg.vibration&&navigator.vibrate)navigator.vibrate(80);}
 function playMsgTone(){if(ringOn)playTone(soundById(msgSoundId),true);}
 window.previewSound=previewSound;
 window.setSound=id=>{
@@ -467,10 +626,10 @@ let ringTimer;
 function startRing(){
  stopRing();if(!ringOn)return;
  const snd=soundById(callSoundId);
- const ringOnce=()=>{playTone(snd,false);if(navigator.vibrate)navigator.vibrate([400,200,400]);};
+ const ringOnce=()=>{playTone(snd,false);if(adminCfg.vibration&&navigator.vibrate)navigator.vibrate([400,200,400]);};
  ringOnce();
  ringTimer=setInterval(ringOnce,Math.max(1600,snd.notes.length*snd.step*1000+700));
- if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
+ if(adminCfg.vibration&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }
 function stopRing(){if(ringTimer)clearInterval(ringTimer);ringTimer=null;
  if(navigator.vibrate)navigator.vibrate(0);}
@@ -511,7 +670,7 @@ function render(){
  $('chatList').innerHTML=sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
   const lm=lastMsg(c.uid);const on=isOnline(c.uid);
   const unread=messages.filter(m=>m.withUid===c.uid&&m.fromUid!==uid&&!m.seenAt).length;
-  const last=lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi';
+  const last=adminCfg.mode==='privacy'?(lm?'Message chhupa hai (Privacy mode)':'Abhi koi message nahi'):(lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi');
   return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
  }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>';
 
@@ -540,6 +699,7 @@ function render(){
  }
  /* Restore PIN se band hai: PIN khule bina delete hui chat screen par
     aati hi nahi (DOM mein bhi nahi), taaki privacy bani rahe */
+ if(!adminCfg.restorePin)restoreUnlocked=true;
  const hasPin=!!pinStored();
  const pinMode=!hasPin?'set':(pinChanging?'change':'unlock');
  $('pinLock').classList.toggle('hidden',restoreUnlocked);
@@ -579,6 +739,7 @@ function render(){
 window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
 window.permDelete=i=>{if(!restoreUnlocked)return;const m=vault[i];if(m&&voicePlayingId===m.id)stopVoice();vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
+ if(!adminCfg.deleteMsg){alert('Admin Panel se message delete band hai.');return;}
  const m=messages.find(x=>x.id===id);if(!m)return;
  if(voicePlayingId===id)stopVoice();
  messages=messages.filter(x=>x.id!==id);
@@ -628,6 +789,7 @@ setInterval(()=>{
 },5000);
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){restoreUnlocked=false;pinChanging=false;return;}
+ fetchAdminConfig();
  if(!peerOpen)return;
  /* screen band/background mein connection mar sakta hai: wapas aate hi
     har dost ka connection pakka check karo, atka ho to naya banao */
@@ -769,6 +931,7 @@ function handleData(d,c){
  if(!d||!safeId(d.uid)||d.uid===uid)return;
  if(isBlocked(d.uid))return;
  if(d.kind==='request'){
+  if(cfgGate()||!adminCfg.requests||adminCfg.mode==='privacy')return;
   registerConn(c,d.uid);
   if(isContact(d.uid))return;
   if(!pendingReqs.some(r=>r.uid===d.uid))pendingReqs.push({uid:d.uid,name:d.name,peerId:d.peerId,version:d.version});
@@ -822,7 +985,7 @@ function handleData(d,c){
  registerConn(c,d.uid);
  const e=contacts.find(x=>x.uid===d.uid);if(e){e.lastSeen=Date.now();save();}
  if(d.kind==='typing'){
-  if(currentContact&&currentContact.uid===d.uid&&currentView==='room'){
+  if(adminCfg.typing&&adminCfg.mode!=='privacy'&&currentContact&&currentContact.uid===d.uid&&currentView==='room'){
    $('typing').textContent=d.name+' likh raha hai...';
    clearTimeout(window._tt);window._tt=setTimeout(()=>$('typing').textContent='',2500);
   }
@@ -833,6 +996,7 @@ function handleData(d,c){
   if(m){messages=messages.filter(x=>x.id!==d.id);vault.unshift({...m,deletedAt:Date.now()});save();render();}
  }
  if(d.kind==='call-invite'){
+  if(cfgGate()||!adminCfg.call||(d.video?!adminCfg.videoCall:!adminCfg.audioCall)){sendReliable(d.uid,{kind:'busy',uid});return;}
   if(currentCall||ringingCall||incomingInvite||outgoingInvite){sendReliable(d.uid,{kind:'busy',uid});return;}
   incomingInvite={uid:d.uid,video:!!d.video};
   callWithUid=d.uid;callType=d.video?'Video':'Audio';callState='incoming';
@@ -876,6 +1040,7 @@ function claimLobby(n){
  lp.on('error',e=>{if(e.type==='unavailable-id')claimLobby(n+1);});
 }
 $('scanBtn').onclick=()=>{
+ if(cfgGate()||!adminCfg.nearby||adminCfg.mode==='privacy'){alert('Admin Panel se Nearby band hai.');return;}
  nearbyPeople=[];render();$('status').textContent='Nearby dhundh raha hai...';
  for(let n=1;n<=12;n++){
   const c=peer.connect('calculator-lobby-'+n,{reliable:true});
@@ -888,6 +1053,7 @@ $('scanBtn').onclick=()=>{
 };
 const reqSent=new Set();
 window.sendRequest=u=>{
+ if(cfgGate()||!adminCfg.requests||adminCfg.mode==='privacy'){alert('Admin Panel se chat request band hai.');return;}
  if(reqSent.has(u)){alert('Request pehle se bheji hui hai. Dost ke Accept ka wait karo.');return;}
  reqSent.add(u);
  const p=nearbyPeople.find(x=>x.uid===u);if(!p)return;
@@ -1006,6 +1172,7 @@ function checkSecretCode(code){
  return codeHash(code,st.salt)===st.hash;
 }
 function lockUi(){
+ if(!adminCfg.secretCode||cfgGate()){if(!adminCfg.secretCode&&!cfgGate())unlockApp();return;}
  const has=!!codeStored();
  $('lockTitle').textContent=has?'Secret code daalo':'Apna secret code banao';
  $('lockHint').textContent=has
@@ -1071,7 +1238,7 @@ lockUi();
 
 let joined=false;
 function join(){
- if(joined||!appUnlocked)return;
+ if(joined||!appUnlocked||cfgGate())return;
  myName=$('name').value.trim();room=$('room').value.trim();
  if(!myName){alert('Apna naam bharo.');return;}
  if(room&&room.replace(/[^a-z0-9]/gi,'').length<3){alert('Room code kam se kam 3 akshar/number ka rakho, jaise dost123.');return;}
@@ -1108,6 +1275,9 @@ if(identity){$('name').value=identity.name||'';$('room').value=identity.room||''
 
 /* ---------- chat bhejna ---------- */
 function sendMessage(m){
+ if(!cfgChatOpen()){alert(adminCfg.mode==='call-focus'?'Call Focus mode hai: abhi sirf call chalegi, message band hai.':'Admin Panel se chat band hai.');return false;}
+ if(m.photo&&!adminCfg.photo){alert('Admin Panel se photo bhejna band hai.');return false;}
+ if(m.voice&&!adminCfg.voice){alert('Admin Panel se voice note band hai.');return false;}
  if(isBlocked(m.withUid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return false;}
  messages.push(m);seenIds.add(m.id);save();render();
  sendReliable(m.withUid,msgPayload(m));
@@ -1118,17 +1288,16 @@ function sendMessage(m){
 }
 $('sendBtn').onclick=()=>{
  const text=$('text').value.trim();if(!text||!currentContact)return;
- if(text.length>4000){alert('Message bahut lamba hai. Chhota karke bhejo.');return;}
- sendMessage({id:newMsgId(),from:myName,fromUid:uid,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
- $('text').value='';
+ if(text.length>adminCfg.maxMsgLen){alert('Message bahut lamba hai. '+adminCfg.maxMsgLen+' akshar se chhota karke bhejo.');return;}
+ if(sendMessage({id:newMsgId(),from:myName,fromUid:uid,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid}))$('text').value='';
 };
 $('text').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendBtn').click();});
 let typingSent=0;
 $('text').addEventListener('input',()=>{
- if(!currentContact||Date.now()-typingSent<2000)return;typingSent=Date.now();
+ if(!adminCfg.typing||adminCfg.mode==='privacy'||!currentContact||Date.now()-typingSent<2000)return;typingSent=Date.now();
  sendReliable(currentContact.uid,{kind:'typing',uid,name:myName});
 });
-$('photoBtn').onclick=()=>$('photoInput').click();
+$('photoBtn').onclick=()=>{if(!adminCfg.photo){alert('Admin Panel se photo bhejna band hai.');return;}$('photoInput').click();};
 $('photoInput').onchange=()=>{
  const f=$('photoInput').files[0];$('photoInput').value='';
  if(!f||!currentContact)return;
@@ -1172,6 +1341,7 @@ function recUi(show){
  if(show)$('recTime').textContent='0:00';
 }
 async function startRecording(){
+ if(!adminCfg.voice){alert('Admin Panel se voice note band hai.');return;}
  if(rec){stopRecording(true);return;}
  if(!currentContact){alert('Pehle dost chuno.');return;}
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
@@ -1359,6 +1529,7 @@ async function startCall(video){
  try{await startCallInner(video);}finally{callBusy=false;}
 }
 async function startCallInner(video){
+ if(cfgGate()||!adminCfg.call||(video?!adminCfg.videoCall:!adminCfg.audioCall)){alert('Admin Panel se '+(video?'video':'audio')+' call band hai.');return;}
  if(!currentContact){alert('Pehle dost chuno.');return;}
  if(currentCall||ringingCall||incomingInvite||outgoingInvite){alert('Ek call pehle se chal rahi hai.');return;}
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
@@ -1504,6 +1675,12 @@ window.__calcBack=()=>{
  if(currentView!=='chats'&&!$('layout').classList.contains('hidden')){showView('chats');return true;}
  return false;
 };
+$('adminGateRetry').onclick=fetchAdminConfig;
+$('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
+$('adminCfgBtn').onclick=fetchAdminConfig;
+applyAdminConfig();
+fetchAdminConfig();
+setInterval(fetchAdminConfig,5*60*1000);
 render();
 </script>
 </body>
