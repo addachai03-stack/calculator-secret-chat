@@ -1,6 +1,6 @@
 {
   "app_on": true,
-  "maintenance": true,
+  "maintenance": false,
   "force_update": false,
   "min_version": "",
   "mode": "normal",
