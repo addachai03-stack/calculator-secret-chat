@@ -286,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.7';
+const APP_VERSION='3.8';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -307,8 +307,11 @@ let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
 
 /* ---------- Admin Panel config ----------
-   Setting pehle panel ki public copy se seedha padhi jati hai
-   (getPublicConfig), na mile to GitHub repo ki config.json backup hai. Panel ka export
+   Setting DONO raaston se padhi jati hai: panel ki public copy
+   (getPublicConfig) aur GitHub repo ki config.json. Dono ka data alag
+   ho sakta hai, isliye rok wali setting (maintenance / app band /
+   force update) kisi ek mein bhi ON ho to lagti hai — ek raaste ki
+   band setting dusre ki rok ko daba nahi sakti. Panel ka export
    {settings:{...}} jaisa bhi ho sakta hai aur seedhi flat config bhi —
    dono format samjhe jate hain, aur key ke aam naam (app_on/appOn/
    maintenance/force_update/mode...) sab chalte hain. Internet na ho to
@@ -419,6 +422,27 @@ function extractAdminConfig(raw,depth){
  }
  return null;
 }
+/* Dono raaston ki setting milao. Aam setting panel copy wali chalegi
+   (wahi bina approval badalti hai), lekin rok wali setting —
+   maintenance, app band, force update, min version — kisi ek raaste
+   mein bhi lagi ho to lagegi. Ek raasta na mile to dusra akela chalega. */
+function mergeAdminConfigs(panelRaw,githubRaw){
+ if(!panelRaw&&!githubRaw)return null;
+ if(!panelRaw)return normalizeAdminConfig(githubRaw);
+ if(!githubRaw)return normalizeAdminConfig(panelRaw);
+ const p=normalizeAdminConfig(panelRaw),g=normalizeAdminConfig(githubRaw);
+ const out={...p};
+ out.maintenance=p.maintenance||g.maintenance;
+ out.appOn=p.appOn&&g.appOn;
+ out.forceUpdate=p.forceUpdate||g.forceUpdate;
+ out.minVersion=cmpVersion(p.minVersion||'0',g.minVersion||'0')>=0?p.minVersion:g.minVersion;
+ if(p.mode==='app-band'||g.mode==='app-band')out.mode='app-band';
+ else if(p.mode==='normal'&&g.mode!=='normal')out.mode=g.mode;
+ if(!out.announcement)out.announcement=g.announcement;
+ if(!out.callSound)out.callSound=g.callSound;
+ if(!out.msgSound)out.msgSound=g.msgSound;
+ return out;
+}
 /*ADMIN_CONFIG_END*/
 let adminCfg=normalizeAdminConfig(jparse('calc_admin_config',null));
 let adminCfgAt=Number(localStorage.getItem('calc_admin_config_at')||0);
@@ -527,24 +551,34 @@ async function fetchAdminConfig(force){
  try{
   for(let attempt=0;attempt<3;attempt++){
   try{
-   /* Pehle panel copy se seedha (wahan setting badalte hi yahan lagegi,
-      beech mein koi push/approval nahi). Panel na mile ya jawab galat
-      ho to GitHub config.json backup raasta hai. */
-   let j=null;
-   /* panel sirf pehli koshish mein; fail ho to baaki koshish GitHub par,
-      warna har check mein bahut saari nakam request jayengi */
-   if(attempt===0){try{j=await fetchPanelConfig();}catch(e){j=null;}}
-   if(!j){
+   /* Dono raaste har check mein saath-saath padho: panel copy aur
+      GitHub config.json. Pehle panel milte hi GitHub padha hi nahi
+      jata tha, isliye GitHub par lagi maintenance panel copy ki
+      band setting ke neeche dab gayi aur screen aayi hi nahi.
+      Ab dono milakar rok wali setting kisi ek se bhi lag jayegi;
+      ek raasta fail/galat ho to dusra akela chalega. */
+   const fetchGithub=async()=>{
     /* ?t= har baar alag + random: GitHub CDN ki purani cached config na mile */
     const gj=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
-    j=extractAdminConfig(gj);
-    if(!j)throw new Error('config-nahi-mili');
-   }
+    const cfg=extractAdminConfig(gj);
+    if(!cfg)throw new Error('config-nahi-mili');
+    return cfg;
+   };
+   /* panel sirf pehli koshish mein (uske kai format try hote hain);
+      baaki koshish mein sirf GitHub, warna nakam request bahut hongi */
+   const [panelRes,githubRes]=await Promise.allSettled([
+    attempt===0?fetchPanelConfig():Promise.reject(new Error('panel-skip')),
+    fetchGithub()
+   ]);
+   const panelCfg=panelRes.status==='fulfilled'?panelRes.value:null;
+   const githubCfg=githubRes.status==='fulfilled'?githubRes.value:null;
+   const merged=mergeAdminConfigs(panelCfg,githubCfg);
+   if(!merged)throw new Error('config-nahi-mili');
    if(seq!==adminCfgSeq)return; /* isse nayi check shuru ho chuki hai */
-   adminCfg=normalizeAdminConfig(j);
+   adminCfg=merged;
    adminCfgAt=Date.now();
    adminCfgFails=0;ok=true;
-   try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
+   try{localStorage.setItem('calc_admin_config',JSON.stringify(merged));
        localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
    break;
   }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1000*(attempt+1)));}

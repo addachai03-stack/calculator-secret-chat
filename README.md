@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.7)
+# Calculator — Chat + Call (version 3.8)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.7).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.8).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -108,3 +108,8 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - App har 10 second mein pehle Admin Panel ki public copy se setting seedha padhti hai (getPublicConfig), isliye panel copy mein setting badalte hi app par lag jayegi — beech mein GitHub push ya approval card nahi.
 - Panel copy na mile ya jawab galat ho to GitHub repo ki `config.json` backup raasta chalega; dono na mile to purani save setting chalti rahegi, app band nahi hoga.
 - Sach: setting **panel ki public copy** mein badalni hai; asal panel aur copy ka data alag hai, asal panel mein badli setting app tak nahi jayegi.
+
+## v3.8 — dono raaston ki setting milakar
+- Dikkat ye thi: app pehle panel ki public copy se setting padhti thi, wahan se jawab milte hi GitHub ki `config.json` padhti hi nahi thi. Panel copy aur GitHub ka data alag hai, isliye GitHub par Maintenance ON hone par bhi panel copy ki band setting ke neeche woh dab gaya aur maintenance screen aayi hi nahi.
+- Ab app har check mein dono raaste saath-saath padhti hai aur setting milati hai: rok wali setting (Maintenance, App Band, Force Update, `min_version`) kisi ek raaste mein bhi ON ho to lagegi. Aam setting panel copy wali chalegi; ek raasta fail ya galat jawab de to dusra akela chalega, dono na mile to purani save setting chalti rahegi.
+- Sach: rok hatane ke liye dono jagah band karna hoga — panel copy mein bhi aur GitHub wali setting mein bhi, warna dusri jagah ki rok lagi rahegi.
