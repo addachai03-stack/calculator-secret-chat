@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.5)
+# Calculator — Chat + Call (version 3.6)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.5).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.6).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -97,3 +97,9 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - History/photo/dost list usi phone ke localStorage mein.
 - Update check GitHub repo ki `version.json` se; repo mein files push hone ke baad chalega.
 - Do-phone live test har fix ke baad user ke saath confirm hona baaki rehta hai.
+
+## v3.6 — maintenance screen atki dikkat fix
+- Maintenance band karne ke baad bhi screen atki reh sakti thi: purani cached setting aur setting fetch fail hone par app wahi purani screen dikhaye rakhti thi, aur "Dobara check karo" dabane par kuch dikhta bhi nahi tha.
+- Ab har safal setting check par screen setting se milayi jati hai — maintenance band hote hi screen bina refresh hat jayegi. Gate screen par check har 5 second hota hai.
+- "Dobara check karo" ab turant force check karta hai aur button par "Check ho raha hai..." / "Setting nahi mili" dikhata hai.
+- 5 minute se purani cached gate setting par app khulte hi nahi atkegi, aur setting 6 baar lagatar na mile (~1 minute) to purani gate setting hata kar app khul jayegi; nayi setting milte hi phir lagegi.

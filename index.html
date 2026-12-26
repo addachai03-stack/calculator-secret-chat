@@ -286,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.5';
+const APP_VERSION='3.6';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -399,6 +399,9 @@ function adminGateState(cfg,appVersion){
 /*ADMIN_CONFIG_END*/
 let adminCfg=normalizeAdminConfig(jparse('calc_admin_config',null));
 let adminCfgAt=Number(localStorage.getItem('calc_admin_config_at')||0);
+/* 5 minute se purani cached gate (maintenance/band) setting par app khulte
+   hi mat atkao — pehle taaza setting aane do, wohi lagegi */
+if(adminGateState(adminCfg,APP_VERSION)&&Date.now()-adminCfgAt>5*60*1000)adminCfg=normalizeAdminConfig(null);
 const cfgGate=()=>adminGateState(adminCfg,APP_VERSION);
 const cfgChatOpen=()=>!cfgGate()&&adminCfg.chat&&adminCfg.mode!=='call-focus';
 function applyAdminConfig(){
@@ -447,29 +450,49 @@ function netFetchJson(url){
  try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(8000);}catch(e){}
  return fetch(url,opts).then(r=>{if(!r.ok)throw new Error('no');return r.json();});
 }
-let adminCfgFetching=false;
-async function fetchAdminConfig(){
- if(adminCfgFetching)return;
+let adminCfgFetching=false,adminCfgFails=0,adminCfgSeq=0;
+async function fetchAdminConfig(force){
+ if(adminCfgFetching&&!force)return;
+ const seq=++adminCfgSeq;
  adminCfgFetching=true;
- let changed=false;
+ const retryBtn=$('adminGateRetry');
+ if(force&&retryBtn)retryBtn.textContent='Check ho raha hai...';
+ let ok=false;
  try{
   for(let attempt=0;attempt<3;attempt++){
   try{
-   /* ?t= har baar alag: GitHub CDN ki purani cached config na mile */
-   const j=await netFetchJson(CONFIG_URL+'?t='+Date.now());
-   const next=normalizeAdminConfig(j);
-   /* sirf badli ho tabhi lagao/render karo — battery/data bache,
-      screen flicker na ho; badli ho to bina refresh turant lage */
-   changed=JSON.stringify(next)!==JSON.stringify(adminCfg);
-   adminCfg=next;
+   /* ?t= har baar alag + random: GitHub CDN ki purani cached config na mile */
+   const j=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
+   if(seq!==adminCfgSeq)return; /* isse nayi check shuru ho chuki hai */
+   adminCfg=normalizeAdminConfig(j);
    adminCfgAt=Date.now();
+   adminCfgFails=0;ok=true;
    try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
        localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
    break;
   }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1000*(attempt+1)));}
   }
- }finally{adminCfgFetching=false;}
- if(changed)applyAdminConfig();
+ }finally{if(seq===adminCfgSeq)adminCfgFetching=false;}
+ if(seq!==adminCfgSeq)return;
+ if(ok){
+  /* badli ho ya na ho, har safal check par screen setting se mila do —
+     maintenance band hote hi screen bina refresh hat jaye */
+  applyAdminConfig();
+ }else{
+  adminCfgFails++;
+  /* Setting baar-baar na mile aur purani cached setting par app atki ho
+     to app hamesha ke liye band na rahe: 6 nakam check (~1 minute) ke
+     baad purani gate setting hata do. Nayi setting milte hi phir lagegi. */
+  if(cfgGate()&&adminCfgFails>=6){
+   adminCfg=normalizeAdminConfig(null);adminCfgFails=0;
+   try{localStorage.removeItem('calc_admin_config');}catch(e){}
+   applyAdminConfig();
+  }
+ }
+ if(force&&retryBtn){
+  retryBtn.textContent=ok?'Dobara check karo':'Setting nahi mili — internet check karke dobara dabao';
+  if(!ok)setTimeout(()=>{retryBtn.textContent='Dobara check karo';},4000);
+ }
 }
 
 let restoreUnlocked=false,pinChanging=false,pinFails=0,pinLockUntil=0;
@@ -1695,13 +1718,15 @@ window.__calcBack=()=>{
  if(currentView!=='chats'&&!$('layout').classList.contains('hidden')){showView('chats');return true;}
  return false;
 };
-$('adminGateRetry').onclick=fetchAdminConfig;
+$('adminGateRetry').onclick=()=>fetchAdminConfig(true);
 $('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
 applyAdminConfig();
 fetchAdminConfig();
 /* setting badle to bina refresh 10 second ke andar lage (app khula ho tab;
    band/background mein check nahi, wapas aate hi visibilitychange check karta hai) */
-setInterval(()=>{if(!document.hidden)fetchAdminConfig();},10000);
+let cfgTick=0;setInterval(()=>{if(document.hidden)return;cfgTick++;
+ /* gate screen dikh rahi ho to har 5 second, warna har 10 second check */
+ if(cfgGate()||cfgTick%2===0)fetchAdminConfig();},5000);
 window.addEventListener('online',fetchAdminConfig);
 render();
 </script>
