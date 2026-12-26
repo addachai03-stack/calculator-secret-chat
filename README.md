@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.4)
+# Calculator — Chat + Call (version 3.5)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.4).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.5).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 

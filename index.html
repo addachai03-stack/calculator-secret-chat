@@ -286,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.4';
+const APP_VERSION='3.5';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -425,6 +425,28 @@ function applyAdminConfig(){
  if(adminCfg.msgSound&&SOUNDS.some(x=>x.id===adminCfg.msgSound))msgSoundId=adminCfg.msgSound;
  render();
 }
+/* APK mein page file:///android_asset se khulta hai aur WebView ki
+   suraksha setting (AllowUniversalAccessFromFileURLs=false) file page
+   ko https site padhne nahi deti — isiliye seedha fetch() GitHub tak
+   pahunchta hi nahi tha aur setting kabhi lagti hi nahi thi.
+   APK mein Java bridge (AndroidNet) config/version laakar deta hai;
+   browser mein aam fetch chalega. */
+const netCallbacks={};let netSeq=0;
+window.__calcNet=(id,ok,text)=>{const cb=netCallbacks[id];if(!cb)return;delete netCallbacks[id];
+ if(ok){try{cb.resolve(JSON.parse(text));}catch(e){cb.reject(e);}}else cb.reject(new Error('net'));};
+function netFetchJson(url){
+ if(window.AndroidNet&&AndroidNet.fetchText){
+  return new Promise((resolve,reject)=>{
+   const id='n'+(++netSeq);
+   netCallbacks[id]={resolve,reject};
+   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},12000);
+   try{AndroidNet.fetchText(url,id);}catch(e){delete netCallbacks[id];reject(e);}
+  });
+ }
+ const opts={cache:'no-store'};
+ try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(8000);}catch(e){}
+ return fetch(url,opts).then(r=>{if(!r.ok)throw new Error('no');return r.json();});
+}
 let adminCfgFetching=false;
 async function fetchAdminConfig(){
  if(adminCfgFetching)return;
@@ -434,9 +456,7 @@ async function fetchAdminConfig(){
   for(let attempt=0;attempt<3;attempt++){
   try{
    /* ?t= har baar alag: GitHub CDN ki purani cached config na mile */
-   const r=await fetch(CONFIG_URL+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});
-   if(!r.ok)throw new Error('no');
-   const j=await r.json();
+   const j=await netFetchJson(CONFIG_URL+'?t='+Date.now());
    const next=normalizeAdminConfig(j);
    /* sirf badli ho tabhi lagao/render karo — battery/data bache,
       screen flicker na ho; badli ho to bina refresh turant lage */
@@ -1644,9 +1664,7 @@ async function checkUpdate(btn){
  if(updateBtnBusy)return;
  btn.textContent='Check ho raha hai...';
  try{
-  const r=await fetch(UPDATE_URL+'?t='+Date.now(),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
-  if(!r.ok)throw new Error('no');
-  const j=await r.json();
+  const j=await netFetchJson(UPDATE_URL+'?t='+Date.now());
   const cmp=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
    for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);}return 0;};
   const newer=j.version&&cmp(j.version,APP_VERSION)>0;
