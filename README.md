@@ -1,6 +1,18 @@
-# Calculator — Chat + Call (version 2.6)
+# Calculator — Chat + Call (version 2.7)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.6).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.7).
+
+## 2.7 mein fix (audit round 2)
+
+- Dono ka naam same ho to dost ka message apna dikhta tha — ab uid se pehchan hoti hai.
+- Restore (vault) mein photo bina check ke lagti thi — security fix, peer ke bheje uid/id bhi validate hote hain.
+- Call/Answer button tez-tez dabane par do call ban sakti thi — guard lagaya.
+- Delete kiya message queue se wapas aa sakta tha — queue/ack saaf hota hai.
+- App background mein ho to message seen gin liya jata tha — ab nahi.
+- Android back button se app band ho jata tha — ab pehle drawer/chat/call sambhalta hai.
+- Storage bhar jaye to chup-chaap save fail hota tha — ab purani vault photo hata kar try + warning.
+- Version compare (2.10 vs 2.9) galat tha, speaker button jhooth bolta tha — dono sach kiye.
+- Notification nahi aati jab app band ho — Settings mein saaf likha hai.
 
 ## Design (WhatsApp jaisa, look alag)
 

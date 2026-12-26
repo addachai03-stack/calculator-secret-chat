@@ -170,7 +170,7 @@ header b{flex:1}
 <button id="micTest2" class="white" style="width:100%;margin-top:8px">Mic test karo</button>
 <p id="micMsg2" class="small"></p>
 <button id="updateBtn2" class="white" style="width:100%">Update check karo</button>
-<p class="small" id="verInfo"></p>
+<p class="small" id="verInfo"></p><p class="small">Dhyaan do: app band ho to call/message ki notification nahi aayegi. Ring aur message ke liye app khula rakho; message ruk kar app khulte hi aa jayega.</p>
 </div>
 </section>
 
@@ -196,7 +196,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='2.6';
+const APP_VERSION='2.7';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
@@ -204,11 +204,12 @@ let uid=localStorage.getItem('calc_uid');
 if(!uid){uid=Math.random().toString(36).slice(2,10);localStorage.setItem('calc_uid',uid);}
 const jparse=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}};
 let identity=jparse('calc_identity',null);
-let messages=jparse('calc_msgs',[]);
-let vault=jparse('calc_vault',[]);
-let calls=jparse('calc_calls',[]);
-let contacts=jparse('calc_contacts',[]);
-let blocked=jparse('calc_blocked',[]);
+const jarr=k=>{const v=jparse(k,[]);return Array.isArray(v)?v:[];};
+let messages=jarr('calc_msgs').filter(m=>m&&m.id);
+let vault=jarr('calc_vault').filter(m=>m&&m.id);
+let calls=jarr('calc_calls');
+let contacts=jarr('calc_contacts').filter(c=>c&&c.uid&&c.peerId);
+let blocked=jarr('calc_blocked').filter(u=>typeof u==='string');
 let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
 let peerOpen=false,peerRetries=0,callState='',incomingInvite=null,outgoingInvite=null,inviteTimer=null,timerInt=null;
@@ -217,12 +218,22 @@ const conns={};        // uid -> EK hi data connection (dono taraf same)
 const queues={};       // uid -> connection khulne tak ruke hue payload
 const ackTimers={};    // message id -> dobara bhejne ka timer
 const seenIds=new Set(messages.map(m=>m.id)); // duplicate message rokna
-const save=()=>{calls=calls.slice(0,100);vault=vault.slice(0,200);try{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));}catch(e){}};
+let saveWarned=false;
+const save=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=messages.slice(-500);
+ const put=()=>{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));};
+ try{put();}catch(e){
+  /* storage bhar gaya: sabse purani vault photo hata kar dobara try */
+  vault=vault.map((m,i)=>i>20?{...m,photo:null}:m);
+  try{put();}catch(e2){vault=vault.slice(0,20);messages=messages.slice(-100);
+   try{put();}catch(e3){}
+   if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
+ }};
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const myPeerId=()=>'calculator-u-'+uid;
 const isContact=u=>contacts.some(c=>c.uid===u);
 const isBlocked=u=>blocked.includes(u);
+const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
 const isOnline=u=>{const c=conns[u];return !!(c&&c.open&&(Date.now()-(lastPong[u]||0)<15000));};
 function updateStatus(){
  if(!peerOpen){$('status').textContent='Jud raha hai...';return;}
@@ -242,7 +253,8 @@ function startRing(){
    g.gain.setValueAtTime(0.25,ringCtx.currentTime);
    g.gain.exponentialRampToValueAtTime(0.001,ringCtx.currentTime+0.9);
    o.start();o.stop(ringCtx.currentTime+1);};
-  beep();ringTimer=setInterval(beep,2000);
+  if(ringCtx.resume)ringCtx.resume();
+  beep();ringTimer=setInterval(()=>{beep();if(navigator.vibrate)navigator.vibrate([400,200,400]);},2000);
   if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
  }catch(e){}
 }
@@ -300,14 +312,16 @@ function render(){
   $('msgs').innerHTML=list.map(m=>{
    let cd='';
    if(m.seenAt){const left=Math.max(0,60-Math.floor((Date.now()-m.seenAt)/1000));cd=' • delete hone mein '+left+'s';}
-   const tick=m.from===myName?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':' … bhej raha hai')):'';
+   const tick=m.fromUid===uid?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':' … bhej raha hai')):'';
    const body=(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo">`:esc(m.text);
-   const del=m.from===myName?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
-   return `<div class="msg ${m.from===myName?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${del}</div>`;
+   const del=m.fromUid===uid?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
+   return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${del}</div>`;
   }).join('')||'<p>Abhi koi message nahi hai. Pehla message bhejo.</p>';
-  $('msgs').scrollTop=$('msgs').scrollHeight;
+  const nearBottom=$('msgs').scrollHeight-$('msgs').scrollTop-$('msgs').clientHeight<160;
+  if(nearBottom||window._forceScroll)$('msgs').scrollTop=$('msgs').scrollHeight;
+  window._forceScroll=false;
  }
- $('vault').innerHTML=vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${m.photo?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>';
+ $('vault').innerHTML=vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>';
  $('callHist').innerHTML=calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>';
  $('requests').innerHTML=pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join('');
  $('people').innerHTML=nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>';
@@ -317,10 +331,13 @@ window.permDelete=i=>{vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
  const m=messages.find(x=>x.id===id);if(!m)return;
  messages=messages.filter(x=>x.id!==id);
+ clearTimeout(ackTimers[id]);delete ackTimers[id];
+ if(queues[m.withUid])queues[m.withUid]=queues[m.withUid].filter(q=>q.id!==id);
  vault.unshift({...m,deletedAt:Date.now()});save();render();
  sendReliable(m.withUid,{kind:'delete',uid,id});
 };
 window.openChat=u=>{
+ window._forceScroll=true;
  currentContact=contacts.find(c=>c.uid===u);
  showView('room');
  ensureConn(currentContact);
@@ -463,7 +480,7 @@ function armAck(m,tries){
 }
 
 function handleData(d,c){
- if(!d||!d.uid||d.uid===uid)return;
+ if(!d||!safeId(d.uid)||d.uid===uid)return;
  if(isBlocked(d.uid))return;
  if(d.kind==='request'){
   registerConn(c,d.uid);
@@ -498,7 +515,8 @@ function handleData(d,c){
   sendReliable(d.uid,{kind:'delivered',uid,id:d.id});
   if(seenIds.has(d.id))return; // retry wala duplicate
   seenIds.add(d.id);
-  const inRoom=currentView==='room'&&currentContact&&currentContact.uid===d.uid;
+  if(!safeId(d.id))return;
+  const inRoom=!document.hidden&&currentView==='room'&&currentContact&&currentContact.uid===d.uid;
   const m={id:d.id,from:d.from,fromUid:d.uid,text:d.text||'',photo:d.photo||null,sentAt:d.sentAt,seenAt:inRoom?Date.now():null,withUid:d.uid};
   messages.push(m);save();render();
   if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
@@ -558,12 +576,17 @@ $('scanBtn').onclick=()=>{
  nearbyPeople=[];render();$('status').textContent='Nearby dhundh raha hai...';
  for(let n=1;n<=12;n++){
   const c=peer.connect('calculator-lobby-'+n,{reliable:true});
-  c.on('data',d=>{if(d.kind==='who'&&d.uid!==uid&&!nearbyPeople.some(p=>p.uid===d.uid)){nearbyPeople.push({...d,seenAt:Date.now()});render();}});
+  c.on('data',d=>{if(d.kind==='who'&&safeId(d.uid)&&d.uid!==uid&&!nearbyPeople.some(p=>p.uid===d.uid)){nearbyPeople.push({...d,seenAt:Date.now()});render();}
+   setTimeout(()=>{try{c.close();}catch(e){}},500);});
   c.on('error',()=>{});
+  setTimeout(()=>{try{c.close();}catch(e){}},6000);
  }
  setTimeout(()=>{updateStatus();render();},4000);
 };
+const reqSent=new Set();
 window.sendRequest=u=>{
+ if(reqSent.has(u)){alert('Request pehle se bheji hui hai. Dost ke Accept ka wait karo.');return;}
+ reqSent.add(u);
  const p=nearbyPeople.find(x=>x.uid===u);if(!p)return;
  const c=peer.connect(p.peerId,{reliable:true,metadata:{from:uid}});
  registerConn(c,u);
@@ -580,6 +603,7 @@ window.acceptReq=i=>{
 window.rejectReq=i=>{const r=pendingReqs.splice(i,1)[0];if(r)sendReliable(r.uid,{kind:'rejected',uid,name:myName});render();};
 
 function startPeer(){
+ if(peer&&!peer.destroyed)return;
  if(typeof Peer==='undefined'){$('status').textContent='Internet nahi hai — net chalu karke app dobara kholo';alert('Internet nahi mil raha. Net chalu karke app dobara kholo.');return;}
  peer=new Peer(myPeerId());
  peer.on('open',()=>{
@@ -665,11 +689,14 @@ function roomConn(c){
  });
 }
 
+let joined=false;
 function join(){
+ if(joined)return;
  myName=$('name').value.trim();room=$('room').value.trim();
  if(!myName){alert('Apna naam bharo.');return;}
  if(room&&room.replace(/[^a-z0-9]/gi,'').length<3){alert('Room code kam se kam 3 akshar/number ka rakho, jaise dost123.');return;}
- identity={name:myName,room};localStorage.setItem('calc_identity',JSON.stringify(identity));
+ joined=true;
+ identity={name:myName,room};try{localStorage.setItem('calc_identity',JSON.stringify(identity));}catch(e){}
  $('join').classList.add('hidden');$('layout').classList.remove('hidden');
  $('setName').value=myName;$('setRoom').value=room;
  showView('chats');startPeer();
@@ -677,6 +704,7 @@ function join(){
 $('joinBtn').onclick=join;
 $('saveSet').onclick=()=>{
  if(!$('setName').value.trim()){alert('Naam khaali nahi ho sakta.');return;}
+ if($('setRoom').value.trim()&&$('setRoom').value.trim().replace(/[^a-z0-9]/gi,'').length<3){alert('Room code kam se kam 3 akshar/number ka rakho, jaise dost123.');return;}
  identity={name:$('setName').value.trim(),room:$('setRoom').value.trim()};
  localStorage.setItem('calc_identity',JSON.stringify(identity));
  location.reload();
@@ -701,6 +729,7 @@ function sendMessage(m){
 }
 $('sendBtn').onclick=()=>{
  const text=$('text').value.trim();if(!text||!currentContact)return;
+ if(text.length>4000){alert('Message bahut lamba hai. Chhota karke bhejo.');return;}
  sendMessage({id:Date.now()+'-'+Math.random(),from:myName,fromUid:uid,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
  $('text').value='';
 };
@@ -715,6 +744,7 @@ $('photoInput').onchange=()=>{
  const f=$('photoInput').files[0];$('photoInput').value='';
  if(!f||!currentContact)return;
  if(!f.type.startsWith('image/')){alert('Ye photo nahi hai. Photo wali file chuno.');return;}
+ if(f.size>15*1024*1024){alert('Photo bahut badi hai. 15 MB se chhoti photo chuno.');return;}
  const img=new Image();
  img.onerror=()=>alert('Photo khul nahi payi. Dusri photo try karo (HEIC photo kabhi nahi khulti).');
  img.onload=()=>{
@@ -724,7 +754,9 @@ $('photoInput').onchange=()=>{
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
   sendMessage({id:Date.now()+'-'+Math.random(),from:myName,fromUid:uid,text:'',photo:cv.toDataURL('image/jpeg',0.7),sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
  };
- img.src=URL.createObjectURL(f);
+ const url=URL.createObjectURL(f);
+ img.addEventListener('load',()=>URL.revokeObjectURL(url));
+ img.src=url;
 };
 $('blockBtn').onclick=()=>{
  if(!currentContact)return;
@@ -760,8 +792,8 @@ function startTimer(){
 function watchIce(call){
  const pc=call.peerConnection;if(!pc)return;
  pc.oniceconnectionstatechange=()=>{
-  if(['disconnected','failed','closed'].includes(pc.iceConnectionState))
-   setTimeout(()=>{if(currentCall===call&&['disconnected','failed','closed'].includes(pc.iceConnectionState))endCallUI('Connection toot gaya, call band ho gayi',true);},3000);
+  if(pc.iceConnectionState==='failed')endCallUI('Connection toot gaya, call band ho gayi',true);
+  if(pc.iceConnectionState==='disconnected')setTimeout(()=>{if(currentCall===call&&pc.iceConnectionState==='disconnected')endCallUI('Connection toot gaya, call band ho gayi',true);},10000);
  };
 }
 function handleCall(call){
@@ -820,7 +852,12 @@ async function placeMediaCall(){
  clearTimeout(callTimer);
  callTimer=setTimeout(()=>{if(currentCall===call&&!callStart)endCallUI('Call jud nahi payi — dono ka internet check karo, phir try karo.',true);},30000);
 }
+let callBusy=false,callGen=0;
 async function startCall(video){
+ if(callBusy)return;callBusy=true;
+ try{await startCallInner(video);}finally{callBusy=false;}
+}
+async function startCallInner(video){
  if(!currentContact){alert('Pehle dost chuno.');return;}
  if(currentCall||ringingCall||incomingInvite||outgoingInvite){alert('Ek call pehle se chal rahi hai.');return;}
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
@@ -829,6 +866,7 @@ async function startCall(video){
  ensureConn(currentContact);
  try{localStream=await getMedia(video);}catch(e){return;}
  callWithUid=currentContact.uid;callType=video?'Video':'Audio';callState='calling';
+ if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!muted);
  outgoingInvite={uid:currentContact.uid,video,ringing:false,tries:0};
  showCallScreen(currentContact.name,'Dost ko ring bhej raha hai...');
  showLocal();
@@ -849,6 +887,10 @@ async function startCall(video){
 $('audioBtn').onclick=()=>startCall(false);
 $('videoBtn').onclick=()=>startCall(true);
 $('answerBtn').onclick=async()=>{
+ if(callBusy)return;callBusy=true;
+ try{await answerInner();}finally{callBusy=false;}
+};
+async function answerInner(){
  stopRing();$('answerBtn').classList.add('hidden');
  if(incomingInvite){
   callState='connecting';
@@ -866,7 +908,7 @@ $('answerBtn').onclick=async()=>{
  showLocal();
  call.answer(localStream);
  handleCall(call);
-};
+}
 $('hangBtn').onclick=()=>endCallUI('Call kaat di',true);
 $('muteBtn').onclick=()=>{
  muted=!muted;
@@ -877,7 +919,7 @@ $('speakerBtn').onclick=async()=>{
  speakerOn=!speakerOn;
  const v=$('remoteVideo');
  try{
-  if(v.setSinkId){await v.setSinkId('default');$('callNote').textContent=speakerOn?'Speaker on hai.':'Speaker band hai.';}
+  if(v.setSinkId){await v.setSinkId('default');$('callNote').textContent='Is phone par speaker/earpiece button se nahi badalta; awaaz phone ke hisaab se aayegi, volume button use karo.';}
   else $('callNote').textContent='Is phone par speaker button se awaaz badalna support nahi hai; phone ke volume button use karo.';
  }catch(e){$('callNote').textContent='Speaker badalna is phone par nahi chala; volume button use karo.';}
 };
@@ -905,11 +947,12 @@ $('camBtn').onclick=async()=>{
 async function checkUpdate(btn){
  btn.textContent='Check ho raha hai...';
  try{
-  const r=await fetch(UPDATE_URL+'?t='+Date.now());
+  const r=await fetch(UPDATE_URL+'?t='+Date.now(),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
   if(!r.ok)throw new Error('no');
   const j=await r.json();
-  const newer=j.version&&j.version.split('.').map(Number).join('.')!==APP_VERSION&&
-   (parseFloat(j.version)>parseFloat(APP_VERSION)||j.version.split('.').map(Number)[2]>(APP_VERSION.split('.')[2]|0));
+  const cmp=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
+   for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);}return 0;};
+  const newer=j.version&&cmp(j.version,APP_VERSION)>0;
   if(newer){
    if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Update page kholun? Android install ke time permission mangega, APK khud install nahi hota.'))
     window.open(j.url||UPDATE_PAGE,'_blank');
@@ -923,6 +966,13 @@ async function checkUpdate(btn){
 $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
 $('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));
 $('updateBtnD').onclick=()=>checkUpdate($('updateBtnD'));
+window.__calcBack=()=>{
+ if($('drawer').classList.contains('open')){closeDrawer();return true;}
+ if(!$('callBox').classList.contains('hidden')){endCallUI('Call kaat di',true);return true;}
+ if(currentView==='room'){showView('chats');return true;}
+ if(currentView!=='chats'&&!$('layout').classList.contains('hidden')){showView('chats');return true;}
+ return false;
+};
 render();
 </script>
 </body>
