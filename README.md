@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.2)
+# Calculator — Chat + Call (version 3.3)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.2).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.3).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -8,7 +8,7 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - **Sach mein lagne wale controls**: App chalu/band, Maintenance screen, Force Update (update screen + yahin se download), `min_version` se purana version rokna, Mode (Normal / Privacy — chat preview chhupa, typing aur Nearby band / App Band / Call Focus — sirf call, message band), Announcement banner, chat/photo/voice note/typing/message delete/Nearby/request band-chalu, call/audio call/video call band-chalu, ring aur vibration band-chalu, secret code aur Restore PIN band-chalu, call ring aur message tone ki awaaz (`call_sound`/`message_tone` mein `snd1`-`snd100`, number, ya `Hard Tone 05` jaisa naam), aur message ki zyada-se-zyada lambai.
 - Panel se config badalne ke baad woh `config.json` GitHub repo mein push karni hogi, tabhi phone wali app use padhegi. Panel ke andar setting save karne se akele phone par asar nahi hoga.
 - `call_sound`/`message_tone`/`ring_on` mein `null` rakho to user ki apni chuni hui awaaz chalegi; panel se value set kar do to panel wali awaaz lagegi.
-- Settings mein "Admin Panel setting" card mein dikhta hai kaunsi setting lagi hai aur aakhri check kab hua.
+- User side par Admin ka koi nishan nahi dikhta — setting chup-chaap lagti hai.
 
 ## 3.1 mein naya (Customize Sound, chat secret code)
 

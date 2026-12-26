@@ -122,7 +122,6 @@ header b{flex:1}
 <p id="adminGateMsg" class="small"></p>
 <button id="adminGateUpdate" class="hidden" style="width:100%">Abhi update karo</button>
 <button id="adminGateRetry" class="white" style="width:100%;margin-top:8px">Dobara check karo</button>
-<p class="small">Ye setting Admin Panel se lagi hai. Panel se badalte hi app khulne par nayi setting lag jayegi.</p>
 </div></div>
 <div id="adminBanner" class="hidden"></div>
 
@@ -258,12 +257,6 @@ header b{flex:1}
 <button id="lockNowBtn" class="white" style="width:100%;margin-top:8px">Abhi chat lock karo</button>
 </div>
 <div class="card">
-<h3 style="margin:4px 0">Admin Panel setting</h3>
-<p class="small" id="adminCfgInfo">Admin setting check ho rahi hai...</p>
-<button id="adminCfgBtn" class="white" style="width:100%">Admin setting dobara check karo</button>
-<p class="small">App khulte hi Admin Panel ki config (GitHub repo ki config.json) padhi jati hai. Internet na ho to pichhli save hui setting chalti hai.</p>
-</div>
-<div class="card">
 <h3 style="margin:4px 0">Connection check</h3>
 <div id="connCheck" class="small">Check ho raha hai...</div>
 <button id="connCheckBtn" class="white" style="width:100%;margin-top:8px">Connection check karo</button>
@@ -293,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.2';
+const APP_VERSION='3.3';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -418,7 +411,7 @@ function applyAdminConfig(){
    ?'App ki marammat chal rahi hai. Thodi der baad dobara kholo.'
    :gate==='force-update'
    ?'Purana version ab nahi chalega. Neeche Update dabao, naya version yahin se download hokar install hoga.'
-   :'Admin ne app abhi band rakha hai. Thodi der baad dobara kholo.';
+   :'App abhi band hai. Thodi der baad dobara kholo.';
   $('adminGateUpdate').classList.toggle('hidden',gate!=='force-update');
   gateEl.classList.remove('hidden');
   stopRing();
@@ -430,23 +423,21 @@ function applyAdminConfig(){
  if(adminCfg.ring!==null){ringOn=adminCfg.ring;if(!ringOn)stopRing();}
  if(adminCfg.callSound&&SOUNDS.some(x=>x.id===adminCfg.callSound))callSoundId=adminCfg.callSound;
  if(adminCfg.msgSound&&SOUNDS.some(x=>x.id===adminCfg.msgSound))msgSoundId=adminCfg.msgSound;
- const info=$('adminCfgInfo');
- if(info)info.innerHTML='Mode: <b>'+esc(adminCfg.mode)+'</b> • App: <b>'+(adminCfg.appOn?'chalu':'band')+'</b>'
-  +' • Maintenance: <b>'+(adminCfg.maintenance?'laga hai':'nahi')+'</b>'
-  +' • Force update: <b>'+(adminCfg.forceUpdate?'laga hai':'nahi')+'</b><br>'
-  +(adminCfgAt?'Aakhri check: '+fmt(adminCfgAt):'Abhi tak Admin setting mili nahi, default chal raha hai (app chalu).');
  render();
 }
 async function fetchAdminConfig(){
+ for(let attempt=0;attempt<3;attempt++){
  try{
-  const r=await fetch(CONFIG_URL+'?t='+Date.now(),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
+  const r=await fetch(CONFIG_URL+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
   if(!r.ok)throw new Error('no');
   const j=await r.json();
   adminCfg=normalizeAdminConfig(j);
   adminCfgAt=Date.now();
   try{localStorage.setItem('calc_admin_config',JSON.stringify(j));
       localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
- }catch(e){/* internet nahi: pichhli save hui / default config chalegi */}
+  break;
+ }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1500*(attempt+1)));}
+ }
  applyAdminConfig();
 }
 
@@ -670,7 +661,7 @@ function render(){
  $('chatList').innerHTML=sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
   const lm=lastMsg(c.uid);const on=isOnline(c.uid);
   const unread=messages.filter(m=>m.withUid===c.uid&&m.fromUid!==uid&&!m.seenAt).length;
-  const last=adminCfg.mode==='privacy'?(lm?'Message chhupa hai (Privacy mode)':'Abhi koi message nahi'):(lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi');
+  const last=adminCfg.mode==='privacy'?(lm?'Message chhupa hai':'Abhi koi message nahi'):(lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi');
   return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
  }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>';
 
@@ -739,7 +730,7 @@ function render(){
 window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
 window.permDelete=i=>{if(!restoreUnlocked)return;const m=vault[i];if(m&&voicePlayingId===m.id)stopVoice();vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
- if(!adminCfg.deleteMsg){alert('Admin Panel se message delete band hai.');return;}
+ if(!adminCfg.deleteMsg){alert('Message delete abhi band hai.');return;}
  const m=messages.find(x=>x.id===id);if(!m)return;
  if(voicePlayingId===id)stopVoice();
  messages=messages.filter(x=>x.id!==id);
@@ -1040,7 +1031,7 @@ function claimLobby(n){
  lp.on('error',e=>{if(e.type==='unavailable-id')claimLobby(n+1);});
 }
 $('scanBtn').onclick=()=>{
- if(cfgGate()||!adminCfg.nearby||adminCfg.mode==='privacy'){alert('Admin Panel se Nearby band hai.');return;}
+ if(cfgGate()||!adminCfg.nearby||adminCfg.mode==='privacy'){alert('Nearby abhi band hai.');return;}
  nearbyPeople=[];render();$('status').textContent='Nearby dhundh raha hai...';
  for(let n=1;n<=12;n++){
   const c=peer.connect('calculator-lobby-'+n,{reliable:true});
@@ -1053,7 +1044,7 @@ $('scanBtn').onclick=()=>{
 };
 const reqSent=new Set();
 window.sendRequest=u=>{
- if(cfgGate()||!adminCfg.requests||adminCfg.mode==='privacy'){alert('Admin Panel se chat request band hai.');return;}
+ if(cfgGate()||!adminCfg.requests||adminCfg.mode==='privacy'){alert('Chat request abhi band hai.');return;}
  if(reqSent.has(u)){alert('Request pehle se bheji hui hai. Dost ke Accept ka wait karo.');return;}
  reqSent.add(u);
  const p=nearbyPeople.find(x=>x.uid===u);if(!p)return;
@@ -1275,9 +1266,9 @@ if(identity){$('name').value=identity.name||'';$('room').value=identity.room||''
 
 /* ---------- chat bhejna ---------- */
 function sendMessage(m){
- if(!cfgChatOpen()){alert(adminCfg.mode==='call-focus'?'Call Focus mode hai: abhi sirf call chalegi, message band hai.':'Admin Panel se chat band hai.');return false;}
- if(m.photo&&!adminCfg.photo){alert('Admin Panel se photo bhejna band hai.');return false;}
- if(m.voice&&!adminCfg.voice){alert('Admin Panel se voice note band hai.');return false;}
+ if(!cfgChatOpen()){alert(adminCfg.mode==='call-focus'?'Abhi sirf call chalegi, message band hai.':'Chat abhi band hai.');return false;}
+ if(m.photo&&!adminCfg.photo){alert('Photo bhejna abhi band hai.');return false;}
+ if(m.voice&&!adminCfg.voice){alert('Voice note abhi band hai.');return false;}
  if(isBlocked(m.withUid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return false;}
  messages.push(m);seenIds.add(m.id);save();render();
  sendReliable(m.withUid,msgPayload(m));
@@ -1297,7 +1288,7 @@ $('text').addEventListener('input',()=>{
  if(!adminCfg.typing||adminCfg.mode==='privacy'||!currentContact||Date.now()-typingSent<2000)return;typingSent=Date.now();
  sendReliable(currentContact.uid,{kind:'typing',uid,name:myName});
 });
-$('photoBtn').onclick=()=>{if(!adminCfg.photo){alert('Admin Panel se photo bhejna band hai.');return;}$('photoInput').click();};
+$('photoBtn').onclick=()=>{if(!adminCfg.photo){alert('Photo bhejna abhi band hai.');return;}$('photoInput').click();};
 $('photoInput').onchange=()=>{
  const f=$('photoInput').files[0];$('photoInput').value='';
  if(!f||!currentContact)return;
@@ -1341,7 +1332,7 @@ function recUi(show){
  if(show)$('recTime').textContent='0:00';
 }
 async function startRecording(){
- if(!adminCfg.voice){alert('Admin Panel se voice note band hai.');return;}
+ if(!adminCfg.voice){alert('Voice note abhi band hai.');return;}
  if(rec){stopRecording(true);return;}
  if(!currentContact){alert('Pehle dost chuno.');return;}
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
@@ -1529,7 +1520,7 @@ async function startCall(video){
  try{await startCallInner(video);}finally{callBusy=false;}
 }
 async function startCallInner(video){
- if(cfgGate()||!adminCfg.call||(video?!adminCfg.videoCall:!adminCfg.audioCall)){alert('Admin Panel se '+(video?'video':'audio')+' call band hai.');return;}
+ if(cfgGate()||!adminCfg.call||(video?!adminCfg.videoCall:!adminCfg.audioCall)){alert((video?'Video':'Audio')+' call abhi band hai.');return;}
  if(!currentContact){alert('Pehle dost chuno.');return;}
  if(currentCall||ringingCall||incomingInvite||outgoingInvite){alert('Ek call pehle se chal rahi hai.');return;}
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
@@ -1677,10 +1668,10 @@ window.__calcBack=()=>{
 };
 $('adminGateRetry').onclick=fetchAdminConfig;
 $('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
-$('adminCfgBtn').onclick=fetchAdminConfig;
 applyAdminConfig();
 fetchAdminConfig();
 setInterval(fetchAdminConfig,5*60*1000);
+window.addEventListener('online',fetchAdminConfig);
 render();
 </script>
 </body>
