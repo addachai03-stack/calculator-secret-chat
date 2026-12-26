@@ -1,12 +1,19 @@
-# Calculator — Chat + Call (version 2.3)
+# Calculator — Chat + Call (version 2.4)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.3).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.4).
 
 ## Design (WhatsApp jaisa, look alag)
 
 - **Sidebar**: Chats / Nearby / Calls / Restore / Settings. Phone par ye neeche ki patti ban jata hai.
 - **Chats homepage**: doston ki list, upar search, online wala hara... nahi, kaala dot, last message, unread ginti (badge).
 - Chat kholne par upar dost ka naam, online/last seen, Call / Video / Block button.
+
+## 2.4 mein fix (do-phone asli test ki video par)
+
+1. **Dono online hote hue bhi "Dost offline hai"** — wajah: dono taraf se alag data connection banne ki race thi; ek taraf jo connection rakhti thi, dusri taraf usi ko band kar deti thi. Ab hamesha ek hi (chhote uid wale ki banayi) connection jeet-ti hai. Saath mein **ping/pong heartbeat** (5 second), atki connection ka khud dobara judna, aur app dobara khulne par purani atki PeerJS ID ka retry.
+2. **Call dusri taraf ring hi nahi hoti thi, idhar "chal rahi hai" aa jata tha** — ab pehle data connection se **call invite** jata hai, dusri taraf ring screen + awaaz + vibration aati hai, woh uthaye tabhi media call judti hai. Ring na jaye to caller ko saaf wajah dikhti hai (dost ka app band hai ya purana version hai) aur invite 3 baar try hota hai. "Chal rahi hai" ab sirf awaaz judne ke baad dikhta hai, timer ke saath.
+3. **Call screen saaf**: bade play wale gole hataye; naam bada, avatar, timer, neeche Mute/Speaker/Camera badlo/Call kaato. Video sirf video call mein dikhta hai.
+4. **Version mismatch warning**: dost purana version chala raha ho to chat mein aur call se pehle saaf warning — dono par same naya version lagao.
 
 ## 2.3 mein fix (asli test ki report par)
 
