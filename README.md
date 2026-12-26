@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.9)
+# Calculator — Chat + Call (version 4.0)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.9).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 4.0).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -120,3 +120,8 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Chat save 200ms mein ek baar hota hai (app band/background ho to turant flush), photo peeche decode hokar async compress hoti hai, voice note ke chunk har second ready rehte hain.
 - Call fast: mic/camera aur ring saath-saath chalte hain (pehle mic khulne tak ring rukti thi), accept turant jata hai, invite retry 3.5 second par hota hai. Message ack retry 2.5 second, typing signal 1.2 second par.
 - Sach: setting lagne ki speed ab bhi panel/agent aur GitHub CDN par nirbhar hai; app ki taraf se check 5 second ka hai. Do-phone live test baaki hai.
+
+## v4.0 — Update check fix
+- Dikkat ye thi: Update dabane par sirf ek koshish hoti thi aur app 6 second mein haar maan leti thi, jabki Java bridge ko connect+read ke 8+8 second milte hain — dheeme net par jawab aane se pehle check fail ho jata tha aur naya version dikhta hi nahi tha. Upar se GitHub CDN kabhi purani cached `version.json` de deta hai.
+- Ab Update check 15 second tak rukta hai, 3 baar koshish karta hai, har baar alag cache-bust lagata hai, aur dusra raasta (`refs/heads/main` wala URL) bhi saath padhta hai — dono mein se jo bada version mile wahi sach mana jata hai.
+- "Sabse naya hai" wale message mein server par mila version bhi dikhta hai, taaki purani cached file mile to turant pata chale.
