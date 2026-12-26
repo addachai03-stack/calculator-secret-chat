@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#000;display:flex;flex-direction:column}
+header{background:#000;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none}
+header b{font-size:20px}header .small{opacity:.85}
+button{background:#000;color:#fff;border:2px solid #000;border-radius:10px;padding:9px 13px;font-weight:700;cursor:pointer}
+button.white{background:#fff;color:#000}button:disabled{opacity:.4}
+header button{background:#fff;color:#000;border-color:#fff;padding:6px 10px}
+input{width:100%;padding:12px;border:2px solid #000;border-radius:10px;margin:6px 0 12px;font-size:16px;background:#fff;color:#000}
+.card{border:2px solid #000;border-radius:14px;padding:14px;margin:10px 0}
+.hidden{display:none!important}.small{font-size:13px}.meta{font-size:11px;opacity:.75;margin-top:4px}
+#layout{flex:1;display:flex;min-height:0}
+#sidebar{width:190px;flex:none;border-right:2px solid #000;background:#fff;display:flex;flex-direction:column;padding:10px;gap:6px}
+#sidebar button{text-align:left;background:#fff;color:#000}
+#sidebar button.active{background:#000;color:#fff}
+#sidebar .foot{margin-top:auto}
+main{flex:1;min-width:0;overflow:auto;padding:14px}
+.wrap{max-width:680px;margin:auto}
+.chatrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;color:#000;border:0;border-bottom:1px solid #000;border-radius:0;padding:12px 6px;font-weight:400}
+.avatar{width:48px;height:48px;flex:none;border:2px solid #000;border-radius:50%;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800}
+.chatrow .grow{flex:1;min-width:0}.chatrow .name{font-weight:800;font-size:17px}
+.chatrow .last{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75;font-size:13px}
+.badge{background:#000;color:#fff;border-radius:999px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;padding:0 6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#000;margin-right:6px}
+.dot.off{background:#fff;border:2px solid #000}
+.person{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
+#roomHead{display:flex;align-items:center;gap:10px;border-bottom:2px solid #000;padding-bottom:10px}
+#roomHead .grow{flex:1;min-width:0}
+#msgs{min-height:280px;height:52vh;border:0;padding:12px 2px;overflow:auto}
+.msg{max-width:82%;padding:10px 12px;border-radius:14px;margin:8px 0;border:2px solid #000;word-break:break-word}
+.me{margin-left:auto;background:#000;color:#fff}.other{background:#fff}
+.msg img{max-width:100%;border-radius:10px;display:block}
+.delbtn{padding:2px 8px;font-size:11px;margin-top:6px}
+.me .delbtn{background:#fff;color:#000;border-color:#fff}
+#typing{font-size:13px;min-height:18px;font-style:italic}
+#callBox{position:fixed;inset:0;background:#000;color:#fff;z-index:50;padding:16px;display:flex;flex-direction:column;gap:10px}
+#callBox video{width:100%;max-height:62vh;background:#000;border:2px solid #fff;border-radius:14px}
+#callBox #localVideo{width:32%;align-self:flex-end}
+#callBox button{background:#fff;color:#000;border-color:#fff}
+#callBox .row{flex-wrap:wrap;justify-content:center}
+@media(max-width:700px){
+ #layout{flex-direction:column-reverse}
+ #sidebar{width:auto;border-right:0;border-top:2px solid #000;flex-direction:row;padding:6px;overflow-x:auto}
+ #sidebar button{flex:1;text-align:center;padding:8px 4px;font-size:13px}
+ #sidebar .foot{display:none}
+ main{padding:10px}
+ #msgs{height:48vh}
+}
+</style>
+</head>
+<body>
+<header><b>Calculator</b><span id="status" class="small">Offline</span><button id="updateBtn">Update</button></header>
+
+<section id="join" class="wrap" style="padding:14px;width:100%">
+<div class="card">
+<h2>Join karo</h2>
+<label>Apna naam</label><input id="name" placeholder="Jaise Jomy">
+<label>Room code (purane dost ke liye, optional)</label><input id="room" placeholder="Jaise dost123">
+<button id="joinBtn" style="width:100%">Chat shuru karo</button>
+<p class="small">Ek baar join kar liya to naam aur code yaad rahega, baar-baar nahi lagana padega. Room code tum khud banate ho aur dost ko batate ho; dono ek hi code daalenge to jud jayenge. Jise code pata hai woh room mein aa sakta hai, isliye code sirf apne dost ko do.</p>
+<button id="micTest" class="white" style="width:100%">Mic test karo</button>
+<p id="micMsg" class="small"></p>
+</div>
+</section>
+
+<div id="layout" class="hidden">
+<nav id="sidebar">
+<button data-view="chats" class="active">Chats</button>
+<button data-view="nearby">Nearby</button>
+<button data-view="calls">Calls</button>
+<button data-view="restore">Restore</button>
+<button data-view="settings">Settings</button>
+<div class="foot small" id="meInfo"></div>
+</nav>
+<main>
+<div class="wrap">
+
+<section id="view-chats">
+<h2 style="margin:4px 0">Chats</h2>
+<input id="search" placeholder="Dost dhundho">
+<div id="chatList"></div>
+<p class="small">Naya dost jodna hai to Nearby mein jao, request bhejo, woh Accept kare tab chat shuru hogi.</p>
+</section>
+
+<section id="view-room" class="hidden">
+<div id="roomHead">
+<button id="backBtn" class="white">←</button>
+<div class="avatar" id="roomAvatar">?</div>
+<div class="grow"><b id="chatWith">Dost</b><div class="meta" id="chatPresence"></div></div>
+<button id="audioBtn" class="white" title="Audio call">Call</button>
+<button id="videoBtn" class="white" title="Video call">Video</button>
+<button id="blockBtn" class="white">Block</button>
+</div>
+<div id="msgs"></div>
+<div id="typing"></div>
+<div class="row"><input id="text" placeholder="Message likho"><button id="photoBtn" class="white">Photo</button><button id="sendBtn">Bhejo</button></div>
+<input type="file" id="photoInput" accept="image/*" class="hidden">
+<p class="small">Message ya photo seen hote hi 60 second ka countdown chalega, phir delete ho jayega. ✓ = pahunch gaya, ✓✓ = seen. Apna message tum kabhi bhi khud delete kar sakte ho.</p>
+</section>
+
+<section id="view-nearby" class="hidden">
+<h2 style="margin:4px 0">Nearby log</h2>
+<p class="small">Jo log abhi app par online hain woh yahan dikhenge. Request bhejo, dusra Accept kare tabhi chat shuru hogi.</p>
+<button id="scanBtn" style="width:100%">Nearby log dhundho</button>
+<div id="requests"></div>
+<div id="people"></div>
+</section>
+
+<section id="view-calls" class="hidden"><h2 style="margin:4px 0">Call history</h2><div id="callHist"></div></section>
+<section id="view-restore" class="hidden"><h2 style="margin:4px 0">Delete hui chat</h2><div id="vault"></div></section>
+
+<section id="view-settings" class="hidden">
+<h2 style="margin:4px 0">Settings</h2>
+<div class="card">
+<label>Apna naam</label><input id="setName">
+<label>Room code</label><input id="setRoom" placeholder="Jaise dost123">
+<button id="saveSet" style="width:100%">Save karo</button>
+<p class="small">Naam/code badalne par app dobara join karega.</p>
+</div>
+<div class="card">
+<button id="ringBtn" class="white" style="width:100%">Ring awaaz: ON</button>
+<button id="micTest2" class="white" style="width:100%;margin-top:8px">Mic test karo</button>
+<p id="micMsg2" class="small"></p>
+<button id="updateBtn2" class="white" style="width:100%">Update check karo</button>
+<p class="small" id="verInfo"></p>
+</div>
+</section>
+
+</div>
+</main>
+</div>
+
+<div id="callBox" class="hidden">
+<p id="callMsg" style="font-size:18px;font-weight:800"></p>
+<video id="remoteVideo" autoplay playsinline></video>
+<video id="localVideo" autoplay playsinline muted></video>
+<div class="row">
+<button id="answerBtn" class="hidden">Call uthao</button>
+<button id="hangBtn">Call kaato</button>
+<button id="muteBtn">Mute</button>
+<button id="speakerBtn">Speaker</button>
+<button id="camBtn">Camera badlo</button>
+</div>
+<p id="callNote" class="small"></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const APP_VERSION='2.3';
+const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
+const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
+let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
+let uid=localStorage.getItem('calc_uid');
+if(!uid){uid=Math.random().toString(36).slice(2,10);localStorage.setItem('calc_uid',uid);}
+let identity=JSON.parse(localStorage.getItem('calc_identity')||'null');
+let messages=JSON.parse(localStorage.getItem('calc_msgs')||'[]');
+let vault=JSON.parse(localStorage.getItem('calc_vault')||'[]');
+let calls=JSON.parse(localStorage.getItem('calc_calls')||'[]');
+let contacts=JSON.parse(localStorage.getItem('calc_contacts')||'[]');
+let blocked=JSON.parse(localStorage.getItem('calc_blocked')||'[]');
+let ringOn=localStorage.getItem('calc_ring')!=='off';
+let pendingReqs=[];let nearbyPeople=[];
+const conns={};        // uid -> EK hi data connection (dono taraf same)
+const queues={};       // uid -> connection khulne tak ruke hue payload
+const ackTimers={};    // message id -> dobara bhejne ka timer
+const seenIds=new Set(messages.map(m=>m.id)); // duplicate message rokna
+const save=()=>{try{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));}catch(e){}};
+const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const myPeerId=()=>'calculator-u-'+uid;
+const isContact=u=>contacts.some(c=>c.uid===u);
+const isBlocked=u=>blocked.includes(u);
+function upsertContact(c){const e=contacts.find(x=>x.uid===c.uid);if(e)Object.assign(e,c);else contacts.push(c);save();render();}
+
+/* ---------- ringtone ---------- */
+let ringCtx,ringTimer;
+function startRing(){
+ stopRing();if(!ringOn)return;
+ try{
+  ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const beep=()=>{if(!ringCtx)return;const o=ringCtx.createOscillator(),g=ringCtx.createGain();
+   o.frequency.value=880;o.connect(g);g.connect(ringCtx.destination);
+   g.gain.setValueAtTime(0.25,ringCtx.currentTime);
+   g.gain.exponentialRampToValueAtTime(0.001,ringCtx.currentTime+0.9);
+   o.start();o.stop(ringCtx.currentTime+1);};
+  beep();ringTimer=setInterval(beep,2000);
+  if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
+ }catch(e){}
+}
+function stopRing(){if(ringTimer)clearInterval(ringTimer);ringTimer=null;
+ if(ringCtx){try{ringCtx.close();}catch(e){}ringCtx=null;}
+ if(navigator.vibrate)navigator.vibrate(0);}
+
+/* ---------- views / render ---------- */
+function showView(v){
+ currentView=v;
+ ['chats','room','nearby','calls','restore','settings'].forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
+ document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v||(v==='room'&&b.dataset.view==='chats')));
+ render();
+}
+document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+$('backBtn').onclick=()=>showView('chats');
+$('search').addEventListener('input',render);
+
+function lastMsg(u){const l=messages.filter(m=>m.withUid===u);return l[l.length-1];}
+function render(){
+ if($('layout').classList.contains('hidden'))return;
+ $('meInfo').textContent=myName?('Main: '+myName+' • v'+APP_VERSION):'';
+ $('verInfo').textContent='Version '+APP_VERSION;
+ $('ringBtn').textContent='Ring awaaz: '+(ringOn?'ON':'OFF');
+ const q=($('search').value||'').toLowerCase();
+ const sorted=[...contacts].sort((a,b)=>((lastMsg(b.uid)||{}).sentAt||b.lastSeen||0)-((lastMsg(a.uid)||{}).sentAt||a.lastSeen||0));
+ $('chatList').innerHTML=sorted.filter(c=>c.name.toLowerCase().includes(q)).map(c=>{
+  const lm=lastMsg(c.uid);const on=conns[c.uid]&&conns[c.uid].open;
+  const unread=messages.filter(m=>m.withUid===c.uid&&m.from!==myName&&!m.seenAt).length;
+  const last=lm?(lm.photo?'Photo':lm.text):'Abhi koi message nahi';
+  return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
+ }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>';
+
+ if(currentContact){
+  $('chatWith').textContent=currentContact.name;
+  $('roomAvatar').textContent=(currentContact.name||'?')[0].toUpperCase();
+  const on=conns[currentContact.uid]&&conns[currentContact.uid].open;
+  $('chatPresence').textContent=on?'Online hai':'Offline hai — last seen: '+fmt(currentContact.lastSeen);
+  $('blockBtn').textContent=isBlocked(currentContact.uid)?'Unblock':'Block';
+  const list=messages.filter(m=>m.withUid===currentContact.uid);
+  $('msgs').innerHTML=list.map(m=>{
+   let cd='';
+   if(m.seenAt){const left=Math.max(0,60-Math.floor((Date.now()-m.seenAt)/1000));cd=' • delete hone mein '+left+'s';}
+   const tick=m.from===myName?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':' … bhej raha hai')):'';
+   const body=m.photo?`<img src="${m.photo}" alt="photo">`:esc(m.text);
+   const del=m.from===myName?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
+   return `<div class="msg ${m.from===myName?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${del}</div>`;
+  }).join('')||'<p>Abhi koi message nahi hai. Pehla message bhejo.</p>';
+  $('msgs').scrollTop=$('msgs').scrollHeight;
+ }
+ $('vault').innerHTML=vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${m.photo?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>';
+ $('callHist').innerHTML=calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>';
+ $('requests').innerHTML=pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join('');
+ $('people').innerHTML=nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>';
+}
+window.restoreMsg=i=>{const m=vault.splice(i,1)[0];m.seenAt=null;messages.push(m);save();render();};
+window.permDelete=i=>{vault.splice(i,1);save();render();};
+window.deleteMine=id=>{
+ const m=messages.find(x=>x.id===id);if(!m)return;
+ messages=messages.filter(x=>x.id!==id);
+ vault.unshift({...m,deletedAt:Date.now()});save();render();
+ sendReliable(m.withUid,{kind:'delete',uid,id});
+};
+window.openChat=u=>{
+ currentContact=contacts.find(c=>c.uid===u);
+ showView('room');
+ ensureConn(currentContact);
+ markSeen(u);
+};
+function markSeen(u){
+ const now=Date.now();let changed=false;
+ messages.forEach(m=>{
+  if(m.withUid===u&&m.from!==myName&&!m.seenAt){
+   m.seenAt=now;changed=true;
+   sendReliable(u,{kind:'seen',uid,id:m.id,seenAt:now});
+  }});
+ if(changed){save();render();}
+}
+/* seen ke 60s baad delete -> vault */
+setInterval(()=>{
+ const now=Date.now();let changed=false;
+ messages=messages.filter(m=>{
+  if(m.seenAt&&now-m.seenAt>=60000){vault.unshift({...m,deletedAt:now});changed=true;return false;}
+  return true;});
+ if(changed)save();
+ if(!$('layout').classList.contains('hidden'))render();
+},1000);
+
+/* ---------- media / mic ---------- */
+async function getMedia(video){
+ try{return await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:facing}:false});}
+ catch(e){
+  if(video){
+   try{const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    $('callNote').textContent='Camera nahi mila, awaaz wali call chalegi.';return s;}catch(e2){}
+  }
+  alert('Mic/camera ki permission nahi mili. Phone ki Settings mein Calculator app ko Microphone aur Camera Allow karo. Browser mein ho to address bar ke paas lock icon se Allow karo, phir refresh karke try karo.');
+  throw e;
+ }
+}
+async function micTest(msgEl){
+ try{const s=await getMedia(false);s.getTracks().forEach(t=>t.stop());msgEl.textContent='Mic theek hai, permission mil gayi hai.';}
+ catch(e){msgEl.textContent='Mic nahi mila. Settings/lock icon se Microphone Allow karo, phir refresh karo.';}
+}
+$('micTest').onclick=()=>micTest($('micMsg'));
+$('micTest2').onclick=()=>micTest($('micMsg2'));
+
+/* ---------- EK connection, dono taraf same ----------
+   Purani galti: dono taraf alag connection bante the, ek band ho jaye
+   to message atka rehta tha. Ab jo connection pehle khule wahi dono
+   taraf register hota hai, band wali saaf ho jati hai, aur message
+   queue + delivery-ack + retry se jata hai. */
+function registerConn(c,contactUid){
+ if(!contactUid)return;
+ const old=conns[contactUid];
+ if(old&&old!==c&&old.open){try{c.close();}catch(e){}return;} // ek hi chalegi
+ conns[contactUid]=c;
+ if(c._calcSetup)return;c._calcSetup=true;c._calcUid=contactUid;
+ c.on('data',d=>handleData(d,c));
+ const off=()=>{
+  if(conns[contactUid]===c)delete conns[contactUid];
+  const e=contacts.find(x=>x.uid===contactUid);
+  if(e){e.lastSeen=Date.now();save();}
+  render();
+ };
+ c.on('close',off);c.on('error',off);
+}
+function flushQueue(u){
+ const c=conns[u];if(!c||!c.open)return;
+ (queues[u]||[]).splice(0).forEach(p=>{try{c.send(p);}catch(e){}});
+}
+function ensureConn(contact){
+ if(!contact||!peer)return null;
+ let c=conns[contact.uid];
+ if(c&&(c.open||c._calcConnecting))return c;
+ c=peer.connect(contact.peerId,{reliable:true});
+ c._calcConnecting=true;
+ registerConn(c,contact.uid);
+ c.on('open',()=>{
+  c._calcConnecting=false;
+  try{c.send({kind:'hello',uid,name:myName,peerId:myPeerId()});}catch(e){}
+  flushQueue(contact.uid);render();
+ });
+ return c;
+}
+function sendReliable(u,payload){
+ if(!u)return;
+ const c=conns[u];
+ if(c&&c.open){try{c.send(payload);return;}catch(e){}}
+ (queues[u]=queues[u]||[]).push(payload);
+ const contact=contacts.find(x=>x.uid===u);
+ if(contact)ensureConn(contact);
+}
+/* message ack na mile to dobara bhejo (receiver duplicate rokta hai) */
+function armAck(m,tries){
+ clearTimeout(ackTimers[m.id]);
+ ackTimers[m.id]=setTimeout(()=>{
+  const cur=messages.find(x=>x.id===m.id);
+  if(!cur||cur.delivered)return;
+  if(tries>=6){render();return;}
+  const c=conns[m.withUid];
+  if(c&&!c.open)delete conns[m.withUid]; // atki connection saaf, nayi bane
+  sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt});
+  armAck(m,tries+1);
+ },4000);
+}
+
+function handleData(d,c){
+ if(!d||!d.uid||d.uid===uid)return;
+ if(isBlocked(d.uid))return;
+ if(d.kind==='request'){
+  registerConn(c,d.uid);
+  if(isContact(d.uid))return;
+  if(!pendingReqs.some(r=>r.uid===d.uid))pendingReqs.push({uid:d.uid,name:d.name,peerId:d.peerId});
+  showView('nearby');startRing();setTimeout(stopRing,3000);return;
+ }
+ if(d.kind==='accepted'){
+  registerConn(c,d.uid);
+  upsertContact({uid:d.uid,name:d.name,peerId:d.peerId,lastSeen:Date.now()});
+  alert(d.name+' ne request accept kar li. Ab chat shuru kar sakte ho.');
+  openChat(d.uid);return;
+ }
+ if(d.kind==='hello'){
+  registerConn(c,d.uid);
+  if(isContact(d.uid)){upsertContact({uid:d.uid,name:d.name,peerId:d.peerId,lastSeen:Date.now()});flushQueue(d.uid);}
+  render();return;
+ }
+ if(!isContact(d.uid))return; // accept ke bina chat/call-signal nahi
+ registerConn(c,d.uid);
+ const e=contacts.find(x=>x.uid===d.uid);if(e){e.lastSeen=Date.now();save();}
+ if(d.kind==='typing'){
+  if(currentContact&&currentContact.uid===d.uid&&currentView==='room'){
+   $('typing').textContent=d.name+' likh raha hai...';
+   clearTimeout(window._tt);window._tt=setTimeout(()=>$('typing').textContent='',2500);
+  }
+ }
+ if(d.kind==='msg'||d.kind==='photo'){
+  sendReliable(d.uid,{kind:'delivered',uid,id:d.id});
+  if(seenIds.has(d.id))return; // retry wala duplicate
+  seenIds.add(d.id);
+  const inRoom=currentView==='room'&&currentContact&&currentContact.uid===d.uid;
+  const m={id:d.id,from:d.from,text:d.text||'',photo:d.photo||null,sentAt:d.sentAt,seenAt:inRoom?Date.now():null,withUid:d.uid};
+  messages.push(m);save();render();
+  if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
+ }
+ if(d.kind==='delivered'||d.kind==='seen'){
+  const m=messages.find(x=>x.id===d.id);
+  if(m){m.delivered=true;if(d.kind==='seen'&&!m.seenAt)m.seenAt=d.seenAt;save();render();}
+ }
+ if(d.kind==='delete'){
+  const m=messages.find(x=>x.id===d.id);
+  if(m){messages=messages.filter(x=>x.id!==d.id);vault.unshift({...m,deletedAt:Date.now()});save();render();}
+ }
+ /* call kaatne ka signal — yahi purani galti thi, ye bheja hi nahi jata tha */
+ if(d.kind==='hangup'||d.kind==='decline'){
+  if(ringingCall||currentCall)endCallUI(d.kind==='decline'?'Dost ne call kaat di':'Dost ne call kaat di',false);
+ }
+ if(d.kind==='busy'){endCallUI('Dost dusri call par hai',false);}
+}
+
+/* nearby lobby slots */
+function claimLobby(n){
+ if(n>12)return;
+ const lp=new Peer('calculator-lobby-'+n);
+ lp.on('open',()=>{lobbyPeer=lp;
+  lp.on('connection',c=>{
+   c.on('open',()=>{try{c.send({kind:'who',uid,name:myName,peerId:myPeerId()});}catch(e){}});
+  });});
+ lp.on('error',e=>{if(e.type==='unavailable-id')claimLobby(n+1);});
+}
+$('scanBtn').onclick=()=>{
+ nearbyPeople=[];render();$('status').textContent='Nearby dhundh raha hai...';
+ for(let n=1;n<=12;n++){
+  const c=peer.connect('calculator-lobby-'+n,{reliable:true});
+  c.on('data',d=>{if(d.kind==='who'&&d.uid!==uid&&!nearbyPeople.some(p=>p.uid===d.uid)){nearbyPeople.push(d);render();}});
+  c.on('error',()=>{});
+ }
+ setTimeout(()=>{$('status').textContent='Online ho';render();},4000);
+};
+window.sendRequest=u=>{
+ const p=nearbyPeople.find(x=>x.uid===u);if(!p)return;
+ const c=peer.connect(p.peerId,{reliable:true});
+ registerConn(c,u);
+ const send=()=>{try{c.send({kind:'request',uid,name:myName,peerId:myPeerId()});
+  alert(p.name+' ko request bhej di. Woh Accept karega tab chat shuru hogi.');}catch(e){}};
+ if(c.open)send();else c.on('open',send);
+};
+window.acceptReq=i=>{
+ const r=pendingReqs.splice(i,1)[0];
+ upsertContact({uid:r.uid,name:r.name,peerId:r.peerId,lastSeen:Date.now()});
+ sendReliable(r.uid,{kind:'accepted',uid,name:myName,peerId:myPeerId()});
+ openChat(r.uid);
+};
+window.rejectReq=i=>{pendingReqs.splice(i,1);render();};
+
+function startPeer(){
+ peer=new Peer(myPeerId());
+ peer.on('open',()=>{
+  $('status').textContent='Online ho';
+  claimLobby(1);
+  contacts.forEach(c=>ensureConn(c));
+  if(room)joinRoom();
+ });
+ peer.on('connection',c=>{
+  c.on('data',d=>handleData(d,c));
+  c.on('open',()=>{try{c.send({kind:'hello',uid,name:myName,peerId:myPeerId()});}catch(e){}});
+ });
+ peer.on('call',call=>{
+  const callerUid=(call.metadata&&call.metadata.uid)||'';
+  if(isBlocked(callerUid)||!isContact(callerUid)){
+   try{call.close();}catch(e){}
+   sendReliable(callerUid,{kind:'decline',uid});return;
+  }
+  if(currentCall||ringingCall){try{call.close();}catch(e){}sendReliable(callerUid,{kind:'busy',uid});return;}
+  ringingCall=call;callWithUid=callerUid;
+  callType=call.metadata&&call.metadata.video?'Video':'Audio';
+  currentContact=contacts.find(x=>x.uid===callerUid);
+  showView('room');
+  $('callBox').classList.remove('hidden');
+  $('callMsg').textContent=(currentContact?currentContact.name:'Dost')+' ki '+callType.toLowerCase()+' call aa rahi hai...';
+  $('answerBtn').classList.remove('hidden');
+  startRing();
+  clearTimeout(callTimer);
+  callTimer=setTimeout(()=>{if(ringingCall)endCallUI('Call miss ho gayi',true);},45000);
+  call.on('close',()=>{if(ringingCall===call)endCallUI('Dost ne call kaat di',false);});
+ });
+ peer.on('error',e=>{
+  if(e.type==='peer-unavailable')$('status').textContent='Dost offline hai — use app kholne ko kaho';
+ });
+ peer.on('disconnected',()=>{try{peer.reconnect();}catch(e){}});
+}
+/* purana room code wala raasta */
+function joinRoom(){
+ const base='calculator-'+room.toLowerCase().replace(/[^a-z0-9]/g,'');
+ const rp=new Peer(base+'-1');
+ rp.on('open',()=>{const c=rp.connect(base+'-2',{reliable:true});roomConn(c);});
+ rp.on('connection',c=>roomConn(c));
+ rp.on('error',e=>{
+  if(e.type==='unavailable-id'){
+   const rp2=new Peer(base+'-2');
+   rp2.on('open',()=>{const c=rp2.connect(base+'-1',{reliable:true});roomConn(c);});
+   rp2.on('connection',c=>roomConn(c));
+  }
+ });
+}
+function roomConn(c){
+ c.on('open',()=>{try{c.send({kind:'hello',uid,name:myName,peerId:myPeerId()});}catch(e){}});
+ c.on('data',d=>{
+  if(d.kind==='hello'&&d.uid!==uid){
+   upsertContact({uid:d.uid,name:d.name,peerId:d.peerId,lastSeen:Date.now()});
+   ensureConn(contacts.find(x=>x.uid===d.uid));
+   if(!currentContact)currentContact=contacts.find(x=>x.uid===d.uid);
+   render();
+  }
+ });
+}
+
+function join(){
+ myName=$('name').value.trim();room=$('room').value.trim();
+ if(!myName){alert('Apna naam bharo.');return;}
+ identity={name:myName,room};localStorage.setItem('calc_identity',JSON.stringify(identity));
+ $('join').classList.add('hidden');$('layout').classList.remove('hidden');
+ $('setName').value=myName;$('setRoom').value=room;
+ showView('chats');startPeer();
+}
+$('joinBtn').onclick=join;
+$('saveSet').onclick=()=>{
+ identity={name:$('setName').value.trim(),room:$('setRoom').value.trim()};
+ localStorage.setItem('calc_identity',JSON.stringify(identity));
+ location.reload();
+};
+$('ringBtn').onclick=()=>{
+ ringOn=!ringOn;localStorage.setItem('calc_ring',ringOn?'on':'off');
+ if(!ringOn)stopRing();render();
+};
+if(identity){$('name').value=identity.name||'';$('room').value=identity.room||'';join();}
+
+/* ---------- chat bhejna ---------- */
+function sendMessage(m){
+ if(isBlocked(m.withUid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return false;}
+ messages.push(m);seenIds.add(m.id);save();render();
+ sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt});
+ armAck(m,0);
+ const c=conns[m.withUid];
+ if(!c||!c.open)$('typing').textContent='Dost offline lag raha hai — message ruk kar jayega, app khulte hi pahunch jayega.';
+ return true;
+}
+$('sendBtn').onclick=()=>{
+ const text=$('text').value.trim();if(!text||!currentContact)return;
+ sendMessage({id:Date.now()+'-'+Math.random(),from:myName,text,photo:null,sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
+ $('text').value='';
+};
+$('text').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendBtn').click();});
+let typingSent=0;
+$('text').addEventListener('input',()=>{
+ if(!currentContact||Date.now()-typingSent<2000)return;typingSent=Date.now();
+ sendReliable(currentContact.uid,{kind:'typing',uid,name:myName});
+});
+$('photoBtn').onclick=()=>$('photoInput').click();
+$('photoInput').onchange=()=>{
+ const f=$('photoInput').files[0];if(!f||!currentContact)return;
+ const img=new Image();
+ img.onload=()=>{
+  const scale=Math.min(1,800/Math.max(img.width,img.height));
+  const cv=document.createElement('canvas');
+  cv.width=Math.round(img.width*scale);cv.height=Math.round(img.height*scale);
+  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  sendMessage({id:Date.now()+'-'+Math.random(),from:myName,text:'',photo:cv.toDataURL('image/jpeg',0.7),sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
+ };
+ img.src=URL.createObjectURL(f);
+};
+$('blockBtn').onclick=()=>{
+ if(!currentContact)return;
+ if(isBlocked(currentContact.uid))blocked=blocked.filter(u=>u!==currentContact.uid);
+ else blocked.push(currentContact.uid);
+ save();render();
+};
+
+/* ---------- call ---------- */
+function watchIce(call){
+ const pc=call.peerConnection;if(!pc)return;
+ pc.oniceconnectionstatechange=()=>{
+  if(['disconnected','failed','closed'].includes(pc.iceConnectionState))
+   setTimeout(()=>{if(currentCall===call&&['disconnected','failed','closed'].includes(pc.iceConnectionState))endCallUI('Connection toot gaya, call band ho gayi',true);},3000);
+ };
+}
+function handleCall(call){
+ currentCall=call;ringingCall=null;callStart=Date.now();stopRing();
+ clearTimeout(callTimer);
+ $('callBox').classList.remove('hidden');
+ $('answerBtn').classList.add('hidden');
+ $('callMsg').textContent=callType+' call chal rahi hai';
+ call.on('stream',s=>{$('remoteVideo').srcObject=s;watchIce(call);});
+ call.on('close',()=>{if(currentCall===call)endCallUI('Call band ho gayi',false);});
+ call.on('error',()=>{if(currentCall===call)endCallUI('Call mein dikkat aayi, band ho gayi',true);});
+ watchIce(call);
+}
+/* dono taraf saaf band: signal bhejo, ring/UI/history sab reset */
+function endCallUI(note,notify){
+ const wasRinging=!!ringingCall,hadCall=!!currentCall;
+ if(!wasRinging&&!hadCall&&$('callBox').classList.contains('hidden'))return;
+ stopRing();clearTimeout(callTimer);
+ if(notify&&callWithUid)sendReliable(callWithUid,{kind:wasRinging?'decline':'hangup',uid});
+ try{if(ringingCall)ringingCall.close();}catch(e){}
+ try{if(currentCall)currentCall.close();}catch(e){}
+ if(callStart)calls.unshift({type:callType||'Audio',with:currentContact?currentContact.name:'Dost',at:callStart,seconds:Math.floor((Date.now()-callStart)/1000),note:note||''});
+ else if(wasRinging||hadCall)calls.unshift({type:callType||'Audio',with:currentContact?currentContact.name:'Dost',at:Date.now(),seconds:0,note:note||'Missed'});
+ ringingCall=null;currentCall=null;callStart=null;callWithUid=null;
+ if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
+ $('remoteVideo').srcObject=null;$('localVideo').srcObject=null;
+ $('callBox').classList.add('hidden');$('answerBtn').classList.add('hidden');
+ if(note)$('status').textContent=note;
+ save();render();
+}
+async function startCall(video){
+ if(!currentContact){alert('Pehle dost chuno.');return;}
+ if(currentCall||ringingCall){alert('Ek call pehle se chal rahi hai.');return;}
+ ensureConn(currentContact);
+ localStream=await getMedia(video);
+ $('localVideo').srcObject=localStream;
+ callWithUid=currentContact.uid;callType=video?'Video':'Audio';
+ const call=peer.call(currentContact.peerId,localStream,{metadata:{video,uid,name:myName}});
+ if(!call){alert('Call nahi lagi. Dost ka app khula hai ya nahi check karo.');return;}
+ $('callBox').classList.remove('hidden');
+ $('callMsg').textContent='Ring ja rahi hai... dost app khole ho tabhi uthegi';
+ handleCall(call);callStart=null; // uthne par stream se samay ginega
+ call.on('stream',()=>{if(!callStart)callStart=Date.now();});
+ clearTimeout(callTimer);
+ callTimer=setTimeout(()=>{if(currentCall===call&&!callStart)endCallUI('Dost ne call nahi uthayi',true);},45000);
+}
+$('audioBtn').onclick=()=>startCall(false);
+$('videoBtn').onclick=()=>startCall(true);
+$('answerBtn').onclick=async()=>{
+ if(!ringingCall)return;
+ const call=ringingCall;
+ stopRing();$('answerBtn').classList.add('hidden');
+ localStream=await getMedia(call.metadata&&call.metadata.video);
+ $('localVideo').srcObject=localStream;
+ call.answer(localStream);
+ handleCall(call);
+};
+$('hangBtn').onclick=()=>endCallUI('Call kaat di',true);
+$('muteBtn').onclick=()=>{
+ muted=!muted;
+ if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!muted);
+ $('muteBtn').textContent=muted?'Unmute':'Mute';
+};
+$('speakerBtn').onclick=async()=>{
+ speakerOn=!speakerOn;
+ const v=$('remoteVideo');
+ try{
+  if(v.setSinkId){await v.setSinkId(speakerOn?'':'default');$('callNote').textContent=speakerOn?'Speaker on hai.':'Speaker band hai.';}
+  else $('callNote').textContent='Is phone par speaker button se awaaz badalna support nahi hai; phone ke volume button use karo.';
+ }catch(e){$('callNote').textContent='Speaker badalna is phone par nahi chala; volume button use karo.';}
+};
+$('camBtn').onclick=async()=>{
+ facing=facing==='user'?'environment':'user';
+ try{
+  const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}});
+  const track=s.getVideoTracks()[0];
+  if(localStream){
+   const old=localStream.getVideoTracks()[0];
+   if(old){localStream.removeTrack(old);old.stop();}
+   localStream.addTrack(track);
+  }else localStream=s;
+  $('localVideo').srcObject=localStream;
+  if(currentCall&&currentCall.peerConnection){
+   const sender=currentCall.peerConnection.getSenders().find(x=>x.track&&x.track.kind==='video');
+   if(sender)await sender.replaceTrack(track);
+  }
+  $('callNote').textContent=facing==='user'?'Front camera chal raha hai.':'Back camera chal raha hai.';
+ }catch(e){$('callNote').textContent='Camera nahi badla. Camera permission Allow hai ya nahi check karo.';}
+};
+
+/* ---------- update ---------- */
+async function checkUpdate(btn){
+ btn.textContent='Check ho raha hai...';
+ try{
+  const r=await fetch(UPDATE_URL+'?t='+Date.now());
+  if(!r.ok)throw new Error('no');
+  const j=await r.json();
+  if(j.version&&j.version!==APP_VERSION){
+   if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Update page kholun? Android install ke time permission mangega, APK khud install nahi hota.'))
+    window.open(j.url||UPDATE_PAGE,'_blank');
+  }else alert('Tumhara version '+APP_VERSION+' sabse naya hai.');
+ }catch(e){
+  if(confirm('Update check nahi ho paya. Update page kholun? Wahan naya APK mile to download karke install karna hoga, Android permission mangega.'))
+   window.open(UPDATE_PAGE,'_blank');
+ }
+ btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
+}
+$('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
+$('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));
+render();
+</script>
+</body>
+</html>
