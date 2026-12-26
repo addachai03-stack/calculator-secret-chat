@@ -286,7 +286,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.8';
+const APP_VERSION='3.9';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -451,7 +451,11 @@ let adminCfgAt=Number(localStorage.getItem('calc_admin_config_at')||0);
 if(adminGateState(adminCfg,APP_VERSION)&&Date.now()-adminCfgAt>5*60*1000)adminCfg=normalizeAdminConfig(null);
 const cfgGate=()=>adminGateState(adminCfg,APP_VERSION);
 const cfgChatOpen=()=>!cfgGate()&&adminCfg.chat&&adminCfg.mode!=='call-focus';
+let lastAppliedCfg='';
 function applyAdminConfig(){
+ const sig=JSON.stringify(adminCfg);
+ if(sig===lastAppliedCfg)return; /* setting wahi hai: screen dobara mat banao */
+ lastAppliedCfg=sig;
  const gate=cfgGate();
  const gateEl=$('adminGate');
  if(gate){
@@ -489,7 +493,7 @@ function netFetchJson(url){
   return new Promise((resolve,reject)=>{
    const id='n'+(++netSeq);
    netCallbacks[id]={resolve,reject};
-   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},12000);
+   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},6000);
    try{AndroidNet.fetchText(url,id);}catch(e){delete netCallbacks[id];reject(e);}
   });
  }
@@ -505,7 +509,7 @@ function netPostJson(url,bodyObj){
   return new Promise((resolve,reject)=>{
    const id='n'+(++netSeq);
    netCallbacks[id]={resolve,reject};
-   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},12000);
+   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},6000);
    try{AndroidNet.postText(url,JSON.stringify(bodyObj),id);}catch(e){delete netCallbacks[id];reject(e);}
   });
  }
@@ -541,6 +545,7 @@ async function fetchPanelConfig(){
  throw lastErr||new Error('panel');
 }
 let adminCfgFetching=false,adminCfgFails=0,adminCfgSeq=0;
+let lastPanelCfg=null,lastGithubCfg=null; /* dono raaston ki aakhri mili setting */
 async function fetchAdminConfig(force){
  if(adminCfgFetching&&!force)return;
  const seq=++adminCfgSeq;
@@ -548,54 +553,49 @@ async function fetchAdminConfig(force){
  const retryBtn=$('adminGateRetry');
  if(force&&retryBtn)retryBtn.textContent='Check ho raha hai...';
  let ok=false;
+ /* Jo raasta pehle jawab de, usi se screen turant banao; dusra aaye to
+    dono milakar phir laga do. Rok wali setting (maintenance/band) kisi
+    ek mein bhi ON ho to merge use rakhta hai, isliye pehle jawab se
+    rok dabti nahi — dusra jawab aate hi sahi haal lag jata hai. */
+ const applyMerged=()=>{
+  if(seq!==adminCfgSeq)return;
+  const merged=mergeAdminConfigs(lastPanelCfg,lastGithubCfg);
+  if(!merged)return;
+  adminCfg=merged;adminCfgAt=Date.now();
+  try{localStorage.setItem('calc_admin_config',JSON.stringify(merged));
+      localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
+  applyAdminConfig();
+ };
  try{
   for(let attempt=0;attempt<3;attempt++){
-  try{
-   /* Dono raaste har check mein saath-saath padho: panel copy aur
-      GitHub config.json. Pehle panel milte hi GitHub padha hi nahi
-      jata tha, isliye GitHub par lagi maintenance panel copy ki
-      band setting ke neeche dab gayi aur screen aayi hi nahi.
-      Ab dono milakar rok wali setting kisi ek se bhi lag jayegi;
-      ek raasta fail/galat ho to dusra akela chalega. */
    const fetchGithub=async()=>{
-    /* ?t= har baar alag + random: GitHub CDN ki purani cached config na mile */
     const gj=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
     const cfg=extractAdminConfig(gj);
     if(!cfg)throw new Error('config-nahi-mili');
     return cfg;
    };
-   /* panel sirf pehli koshish mein (uske kai format try hote hain);
-      baaki koshish mein sirf GitHub, warna nakam request bahut hongi */
-   const [panelRes,githubRes]=await Promise.allSettled([
-    attempt===0?fetchPanelConfig():Promise.reject(new Error('panel-skip')),
-    fetchGithub()
-   ]);
-   const panelCfg=panelRes.status==='fulfilled'?panelRes.value:null;
-   const githubCfg=githubRes.status==='fulfilled'?githubRes.value:null;
-   const merged=mergeAdminConfigs(panelCfg,githubCfg);
-   if(!merged)throw new Error('config-nahi-mili');
-   if(seq!==adminCfgSeq)return; /* isse nayi check shuru ho chuki hai */
-   adminCfg=merged;
-   adminCfgAt=Date.now();
-   adminCfgFails=0;ok=true;
-   try{localStorage.setItem('calc_admin_config',JSON.stringify(merged));
-       localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
-   break;
-  }catch(e){if(attempt<2)await new Promise(r=>setTimeout(r,1000*(attempt+1)));}
+   /* panel sirf pehli koshish mein (uske kai format try hote hain) */
+   const panelP=attempt===0?fetchPanelConfig():Promise.reject(new Error('panel-skip'));
+   const githubP=fetchGithub();
+   panelP.then(cfg=>{lastPanelCfg=cfg;applyMerged();},()=>{});
+   githubP.then(cfg=>{lastGithubCfg=cfg;applyMerged();},()=>{});
+   const [panelRes,githubRes]=await Promise.allSettled([panelP,githubP]);
+   if(panelRes.status==='fulfilled'||githubRes.status==='fulfilled'){
+    if(seq!==adminCfgSeq)return;
+    adminCfgFails=0;ok=true;applyMerged();
+    break;
+   }
+   if(attempt<2)await new Promise(r=>setTimeout(r,400*(attempt+1)));
   }
  }finally{if(seq===adminCfgSeq)adminCfgFetching=false;}
  if(seq!==adminCfgSeq)return;
- if(ok){
-  /* badli ho ya na ho, har safal check par screen setting se mila do —
-     maintenance band hote hi screen bina refresh hat jaye */
-  applyAdminConfig();
- }else{
+ if(!ok){
   adminCfgFails++;
   /* Setting baar-baar na mile aur purani cached setting par app atki ho
-     to app hamesha ke liye band na rahe: 6 nakam check (~1 minute) ke
-     baad purani gate setting hata do. Nayi setting milte hi phir lagegi. */
+     to app hamesha ke liye band na rahe: 6 nakam check ke baad purani
+     gate setting hata do. Nayi setting milte hi phir lagegi. */
   if(cfgGate()&&adminCfgFails>=6){
-   adminCfg=normalizeAdminConfig(null);adminCfgFails=0;
+   adminCfg=normalizeAdminConfig(null);adminCfgFails=0;lastAppliedCfg='';
    try{localStorage.removeItem('calc_admin_config');}catch(e){}
    applyAdminConfig();
   }
@@ -614,8 +614,14 @@ const conns={};        // uid -> EK hi data connection (dono taraf same)
 const queues={};       // uid -> connection khulne tak ruke hue payload
 const ackTimers={};    // message id -> dobara bhejne ka timer
 const seenIds=new Set([...messages,...vault].map(m=>m.id)); // duplicate message rokna
-let saveWarned=false;
-const save=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=messages.slice(-500);
+let saveWarned=false,saveTimer=null;
+const save=()=>{ /* baar-baar poori chat (photo samet) likhne se app atakti thi:
+   200ms mein ek baar likho, app band/background ho to turant flush */
+ if(saveTimer)return;
+ saveTimer=setTimeout(()=>{saveTimer=null;saveNow();},200);
+};
+window.addEventListener('pagehide',()=>{if(saveTimer){clearTimeout(saveTimer);saveTimer=null;saveNow();}});
+const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=messages.slice(-500);
  const put=()=>{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));};
  try{put();}catch(e){
   /* storage bhar gaya: sabse purani vault photo hata kar dobara try */
@@ -765,8 +771,12 @@ window.setSound=id=>{
  else{msgSoundId=id;try{localStorage.setItem('calc_sound_msg',id);}catch(e){}}
  previewSound(id);renderSounds();
 };
+let soundSig='';
 function renderSounds(){
  const list=$('soundList');if(!list)return;
+ const sig=soundTarget+'|'+soundCat+'|'+callSoundId+'|'+msgSoundId;
+ if(sig===soundSig&&list.innerHTML)return; /* 100 row dobara mat banao */
+ soundSig=sig;
  document.querySelectorAll('#soundTargetRow button').forEach(b=>b.classList.toggle('active',b.dataset.starget===soundTarget));
  document.querySelectorAll('#soundCatRow button').forEach(b=>b.classList.toggle('active',b.dataset.scat===soundCat));
  $('soundChosen').textContent='Call ring: '+soundById(callSoundId).name+' • Message tone: '+soundById(msgSoundId).name;
@@ -808,9 +818,15 @@ $('drawerClose').onclick=closeDrawer;
 $('drawerBg').onclick=closeDrawer;
 document.querySelectorAll('#drawerPanel button[data-dview]').forEach(b=>b.onclick=()=>{showView(b.dataset.dview);closeDrawer();});
 $('backBtn').onclick=()=>showView('chats');
-$('search').addEventListener('input',render);
+let searchRaf=0;$('search').addEventListener('input',()=>{cancelAnimationFrame(searchRaf);searchRaf=requestAnimationFrame(render);});
 
 function lastMsg(u){const l=messages.filter(m=>m.withUid===u);return l[l.length-1];}
+const htmlCache={};
+function setHtml(id,html){ /* wahi html ho to DOM mat chhedo (photo flicker/click miss rukta hai) */
+ if(htmlCache[id]===html)return false;
+ htmlCache[id]=html;$(id).innerHTML=html;return true;
+}
+let msgsSig='',vaultSig='';
 function render(){
  if($('layout').classList.contains('hidden'))return;
  $('meInfo').textContent=myName?('Main: '+myName+' • v'+APP_VERSION):'';
@@ -820,31 +836,54 @@ function render(){
  $('drawerName').textContent=myName||'Calculator';
  $('drawerAvatar').textContent=(myName||'?').trim().charAt(0).toUpperCase()||'?';
  $('drawerVer').textContent='Version '+APP_VERSION;
- renderSounds();
+ /* Sirf khuli hui screen banao. Pehle har render mein chat list, saare
+    message (photo samet), Restore, Calls, Nearby aur 100 sound row —
+    sab dobara banta tha, isiliye har tap par app atakti thi. */
+ if(currentView==='settings'){renderSounds();renderConnCheck();return;}
+ if(currentView==='chats'||currentView==='room')renderChatList();
+ if(currentView==='room')renderRoom();
+ else if(currentView==='nearby')renderNearby();
+ else if(currentView==='calls')setHtml('callHist',calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>');
+ else if(currentView==='restore')renderRestore();
+}
+function renderChatList(){
  const q=($('search').value||'').toLowerCase();
- const sorted=[...contacts].sort((a,b)=>((lastMsg(b.uid)||{}).sentAt||b.lastSeen||0)-((lastMsg(a.uid)||{}).sentAt||a.lastSeen||0));
- $('chatList').innerHTML=sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
-  const lm=lastMsg(c.uid);const on=isOnline(c.uid);
-  const unread=messages.filter(m=>m.withUid===c.uid&&m.fromUid!==uid&&!m.seenAt).length;
+ /* ek hi chakkar mein har dost ka aakhri message + unread gin lo */
+ const lastBy={},unreadBy={};
+ for(const m of messages){
+  lastBy[m.withUid]=m;
+  if(m.fromUid!==uid&&!m.seenAt)unreadBy[m.withUid]=(unreadBy[m.withUid]||0)+1;
+ }
+ const sorted=[...contacts].sort((a,b)=>((lastBy[b.uid]||{}).sentAt||b.lastSeen||0)-((lastBy[a.uid]||{}).sentAt||a.lastSeen||0));
+ setHtml('chatList',sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
+  const lm=lastBy[c.uid];const on=isOnline(c.uid);
+  const unread=unreadBy[c.uid]||0;
   const last=adminCfg.mode==='privacy'?(lm?'Message chhupa hai':'Abhi koi message nahi'):(lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi');
   return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
- }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>';
-
- if(currentContact){
-  $('chatWith').textContent=currentContact.name;
-  $('roomAvatar').textContent=(currentContact.name||'?')[0].toUpperCase();
-  const on=isOnline(currentContact.uid);
-  const vw=$('verWarn');
-  if(currentContact.version&&currentContact.version!==APP_VERSION){vw.classList.remove('hidden');vw.textContent='⚠ Dost purana version '+currentContact.version+' chala raha hai, tumhara '+APP_VERSION+' hai. Dono phone par same naya version lagao, warna call/chat atak sakta hai.';}
-  else vw.classList.add('hidden');
-  $('chatPresence').textContent=on?'Online hai':'Offline hai — last seen: '+fmt(currentContact.lastSeen);
-  $('blockBtn').textContent=isBlocked(currentContact.uid)?'Unblock':'Block';
-  const list=messages.filter(m=>m.withUid===currentContact.uid);
+ }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>');
+}
+function renderRoom(){
+ if(!currentContact)return;
+ $('chatWith').textContent=currentContact.name;
+ $('roomAvatar').textContent=(currentContact.name||'?')[0].toUpperCase();
+ const on=isOnline(currentContact.uid);
+ const vw=$('verWarn');
+ if(currentContact.version&&currentContact.version!==APP_VERSION){vw.classList.remove('hidden');vw.textContent='⚠ Dost purana version '+currentContact.version+' chala raha hai, tumhara '+APP_VERSION+' hai. Dono phone par same naya version lagao, warna call/chat atak sakta hai.';}
+ else vw.classList.add('hidden');
+ $('chatPresence').textContent=on?'Online hai':'Offline hai — last seen: '+fmt(currentContact.lastSeen);
+ $('blockBtn').textContent=isBlocked(currentContact.uid)?'Unblock':'Block';
+ const list=messages.filter(m=>m.withUid===currentContact.uid);
+ /* signature: photo wali badi string dobara jode bina pata chal jaye
+    ki kuch badla hai ya nahi */
+ let sig=currentContact.uid+'|'+list.length+'|'+(voicePlayingId||'');
+ for(const m of list)sig+='|'+m.id+(m.seenAt?'s':m.delivered?'d':m.failed?'f':'');
+ if(sig!==msgsSig){
+  msgsSig=sig;
   $('msgs').innerHTML=list.map(m=>{
    const tick=m.fromUid===uid?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':(m.failed?' ✗ nahi gaya':' … bhej raha hai'))):'';
    const body=(m.voice&&String(m.voice).startsWith('data:audio/'))
     ?`<span class="row"><button class="white voicebtn" data-vbtn="${m.id}" onclick="toggleVoice('${m.id}')">${(voicePlayingId===m.id&&voiceAudio&&!voiceAudio.paused)?'❚❚ Roko':'▶ Suno'}</button><span>Voice note • ${fmtDur(m.voiceDur)}</span></span>`
-    :(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo">`:esc(m.text);
+    :(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo" loading="lazy" decoding="async">`:esc(m.text);
    const retry=(m.fromUid===uid&&m.failed&&!m.delivered)?`<br><button class="delbtn" onclick="resendMsg('${m.id}')">Dobara bhejo</button>`:'';
    const del=m.fromUid===uid?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
    return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}</div>${retry}${del}</div>`;
@@ -853,8 +892,8 @@ function render(){
   if(nearBottom||window._forceScroll)$('msgs').scrollTop=$('msgs').scrollHeight;
   window._forceScroll=false;
  }
- /* Restore PIN se band hai: PIN khule bina delete hui chat screen par
-    aati hi nahi (DOM mein bhi nahi), taaki privacy bani rahe */
+}
+function renderRestore(){
  if(!adminCfg.restorePin)restoreUnlocked=true;
  const hasPin=!!pinStored();
  const pinMode=!hasPin?'set':(pinChanging?'change':'unlock');
@@ -871,27 +910,34 @@ function render(){
   ?'Pehli baar apna 4-6 number ka PIN banao. Phir har baar Restore kholne par yahi PIN lagega, taaki delete hui chat koi aur na dekh sake. PIN yaad rakhna.'
   :pinMode==='change'?'Purana PIN aur naya PIN daalo.'
   :'Delete hui chat dekhne ke liye apna PIN daalo.';
- $('vault').innerHTML=!restoreUnlocked?'':(vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.voice&&String(m.voice).startsWith('data:audio/'))?'<span class="row"><button class="white voicebtn" data-vbtn="'+m.id+'" onclick="toggleVoice(\''+m.id+'\')">'+((voicePlayingId===m.id&&voiceAudio&&!voiceAudio.paused)?'❚❚ Roko':'▶ Suno')+'</button><span>Voice note • '+fmtDur(m.voiceDur)+'</span></span>':(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>');
- $('callHist').innerHTML=calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>';
- $('requests').innerHTML=pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join('');
- const cc=$('connCheck');
- if(cc){
-  const pend=messages.filter(m=>m.fromUid===uid&&!m.delivered&&!m.failed).length;
-  const fail=messages.filter(m=>m.fromUid===uid&&m.failed&&!m.delivered).length;
-  cc.innerHTML='Main: <b>'+esc(myName||'—')+'</b> • Mera version: <b>'+APP_VERSION+'</b><br>'
-   +'Meri connection: <b>'+(peerOpen?'jud gayi hai':'nahi judi — internet check karo')+'</b><br>'
-   +(contacts.length?contacts.map(c=>{
-     const cn=conns[c.uid];const ago=lastPong[c.uid]?Math.round((Date.now()-lastPong[c.uid])/1000)+' second pehle':'kabhi nahi';
-     return 'Dost <b>'+esc(c.name)+'</b>: '+(isOnline(c.uid)?'online hai':'offline lag raha hai')
-      +' • Connection: '+(cn?(cn.open?'khula hai':'jud raha hai'):'band hai')
-      +' • Aakhri jawab: '+ago
-      +' • Dost ka version: '+(c.version||'pata nahi')
-      +(c.version&&c.version!==APP_VERSION?' ⚠ version alag hai, dono par naya version lagao':'');
-    }).join('<br>'):'Abhi koi dost nahi hai.')
-   +'<br>Ruke hue message: '+pend+' • Nahi gaye: '+fail;
+ const sig=restoreUnlocked?vault.length+'|'+vault.map(m=>m.id).join(',')+'|'+(voicePlayingId||''):'band';
+ if(sig!==vaultSig){
+  vaultSig=sig;
+  $('vault').innerHTML=!restoreUnlocked?'':(vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.voice&&String(m.voice).startsWith('data:audio/'))?'<span class="row"><button class="white voicebtn" data-vbtn="'+m.id+'" onclick="toggleVoice(\''+m.id+'\')">'+((voicePlayingId===m.id&&voiceAudio&&!voiceAudio.paused)?'❚❚ Roko':'▶ Suno')+'</button><span>Voice note • '+fmtDur(m.voiceDur)+'</span></span>':(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px" loading="lazy" decoding="async">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>');
  }
- $('people').innerHTML=nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>';
 }
+function renderConnCheck(){
+ const cc=$('connCheck');
+ if(!cc)return;
+ const pend=messages.filter(m=>m.fromUid===uid&&!m.delivered&&!m.failed).length;
+ const fail=messages.filter(m=>m.fromUid===uid&&m.failed&&!m.delivered).length;
+ setHtml('connCheck','Main: <b>'+esc(myName||'—')+'</b> • Mera version: <b>'+APP_VERSION+'</b><br>'
+  +'Meri connection: <b>'+(peerOpen?'jud gayi hai':'nahi judi — internet check karo')+'</b><br>'
+  +(contacts.length?contacts.map(c=>{
+    const cn=conns[c.uid];const ago=lastPong[c.uid]?Math.round((Date.now()-lastPong[c.uid])/1000)+' second pehle':'kabhi nahi';
+    return 'Dost <b>'+esc(c.name)+'</b>: '+(isOnline(c.uid)?'online hai':'offline lag raha hai')
+     +' • Connection: '+(cn?(cn.open?'khula hai':'jud raha hai'):'band hai')
+     +' • Aakhri jawab: '+ago
+     +' • Dost ka version: '+(c.version||'pata nahi')
+     +(c.version&&c.version!==APP_VERSION?' ⚠ version alag hai, dono par naya version lagao':'');
+   }).join('<br>'):'Abhi koi dost nahi hai.')
+  +'<br>Ruke hue message: '+pend+' • Nahi gaye: '+fail);
+}
+function renderNearby(){
+ setHtml('requests',pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join(''));
+ setHtml('people',nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>');
+}
+
 window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
 window.permDelete=i=>{if(!restoreUnlocked)return;const m=vault[i];if(m&&voicePlayingId===m.id)stopVoice();vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
@@ -942,9 +988,9 @@ setInterval(()=>{
   ensureConn(c);
  });
  updateStatus();
-},5000);
+},4000);
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){restoreUnlocked=false;pinChanging=false;return;}
+ if(document.hidden){restoreUnlocked=false;pinChanging=false;if(saveTimer){clearTimeout(saveTimer);saveTimer=null;saveNow();}return;}
  fetchAdminConfig();
  if(!peerOpen)return;
  /* screen band/background mein connection mar sakta hai: wapas aate hi
@@ -1073,7 +1119,7 @@ function armAck(m){
   if(cur.tries>=2&&callWithUid!==cur.withUid)forceReconnect(cur.withUid);
   sendReliable(cur.withUid,msgPayload(cur));
   save();render();armAck(cur);
- },4000);
+ },2500);
 }
 window.resendMsg=id=>{
  const m=messages.find(x=>x.id===id);if(!m)return;
@@ -1271,7 +1317,7 @@ function startPeer(){
   if(e.type==='unavailable-id'&&!peerOpen){
    /* app dobara khulne par purani ID PeerJS par atki hoti hai */
    if(peerRetries<10){peerRetries++;$('status').textContent='Purani connection saaf ho rahi hai, dobara jud raha hai...';
-    setTimeout(()=>{try{peer.destroy();}catch(x){}startPeer();},3000);}
+    setTimeout(()=>{try{peer.destroy();}catch(x){}startPeer();},1200);}
    else $('status').textContent='Jud nahi paya — app band karke dobara kholo';
    return;
   }
@@ -1450,27 +1496,42 @@ $('sendBtn').onclick=()=>{
 $('text').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendBtn').click();});
 let typingSent=0;
 $('text').addEventListener('input',()=>{
- if(!adminCfg.typing||adminCfg.mode==='privacy'||!currentContact||Date.now()-typingSent<2000)return;typingSent=Date.now();
+ if(!adminCfg.typing||adminCfg.mode==='privacy'||!currentContact||Date.now()-typingSent<1200)return;typingSent=Date.now();
  sendReliable(currentContact.uid,{kind:'typing',uid,name:myName});
 });
 $('photoBtn').onclick=()=>{if(!adminCfg.photo){alert('Photo bhejna abhi band hai.');return;}$('photoInput').click();};
-$('photoInput').onchange=()=>{
+$('photoInput').onchange=async()=>{
  const f=$('photoInput').files[0];$('photoInput').value='';
  if(!f||!currentContact)return;
  if(!f.type.startsWith('image/')){alert('Ye photo nahi hai. Photo wali file chuno.');return;}
  if(f.size>15*1024*1024){alert('Photo bahut badi hai. 15 MB se chhoti photo chuno.');return;}
- const img=new Image();
- img.onerror=()=>alert('Photo khul nahi payi. Dusri photo try karo (HEIC photo kabhi nahi khulti).');
- img.onload=()=>{
-  const scale=Math.min(1,640/Math.max(img.width,img.height));
+ const target=currentContact.uid;
+ try{
+  /* createImageBitmap photo ko peeche decode karta hai, screen nahi atakti */
+  let bmp=null;
+  if(window.createImageBitmap){try{bmp=await createImageBitmap(f);}catch(e){bmp=null;}}
+  if(!bmp){
+   bmp=await new Promise((res,rej)=>{
+    const img=new Image();const url=URL.createObjectURL(f);
+    img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('photo'));};
+    img.src=url;
+   });
+  }
+  const w=bmp.width,h=bmp.height;
+  const scale=Math.min(1,640/Math.max(w,h));
   const cv=document.createElement('canvas');
-  cv.width=Math.round(img.width*scale);cv.height=Math.round(img.height*scale);
-  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  sendMessage({id:newMsgId(),from:myName,fromUid:uid,text:'',photo:cv.toDataURL('image/jpeg',0.7),sentAt:Date.now(),seenAt:null,delivered:false,withUid:currentContact.uid});
- };
- const url=URL.createObjectURL(f);
- img.addEventListener('load',()=>URL.revokeObjectURL(url));
- img.src=url;
+  cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);
+  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+  if(bmp.close)bmp.close();
+  const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.7));
+  if(!blob)throw new Error('photo');
+  const dataUrl=await new Promise((res,rej)=>{
+   const fr=new FileReader();fr.onload=()=>res(String(fr.result||''));fr.onerror=rej;
+   fr.readAsDataURL(blob);
+  });
+  sendMessage({id:newMsgId(),from:myName,fromUid:uid,text:'',photo:dataUrl,sentAt:Date.now(),seenAt:null,delivered:false,withUid:target});
+ }catch(e){alert('Photo khul nahi payi. Dusri photo try karo (HEIC photo kabhi nahi khulti).');}
 };
 
 /* ---------- voice note ---------- */
@@ -1530,7 +1591,7 @@ async function startRecording(){
   };
   fr.readAsDataURL(blob);
  };
- rec.start();recStart=Date.now();recUi(true);
+ rec.start(1000);recStart=Date.now();recUi(true); /* har second chunk ready, band karte hi turant bhej sake */
  recTimerInt=setInterval(()=>{
   const sec=(Date.now()-recStart)/1000;
   $('recTime').textContent=fmtDur(sec);
@@ -1668,11 +1729,13 @@ function endCallUI(note,notify){
  if(note){$('status').textContent=note;if(/nahi lagi|purana version/.test(note))alert(note);}
  save();render();updateStatus();
 }
+let mediaPromise=null;
 async function placeMediaCall(){
  if(!outgoingInvite)return;
  const video=outgoingInvite.video;
  outgoingInvite=null;callState='connecting';
  $('callMsg').textContent='Jud raha hai...';
+ if(!localStream&&mediaPromise){try{await mediaPromise;}catch(e){return;}}
  const call=peer.call(currentContact.peerId,localStream,{metadata:{video,uid,name:myName}});
  if(!call){endCallUI('Call nahi lagi — dost ka app khula hai ya nahi check karo.',false);return;}
  handleCall(call);
@@ -1693,21 +1756,25 @@ async function startCallInner(video){
   alert('Dost purana version '+currentContact.version+' chala raha hai, tumhara '+APP_VERSION+' hai. Call atak sakti hai — dono par same naya version lagao.');
  stopRecording(false);
  ensureConn(currentContact);
- try{localStream=await getMedia(video);}catch(e){return;}
  callWithUid=currentContact.uid;callType=video?'Video':'Audio';callState='calling';
- if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!muted);
  outgoingInvite={uid:currentContact.uid,video,ringing:false,tries:0};
  showCallScreen(currentContact.name,'Dost ko ring bhej raha hai...');
- showLocal();
+ /* mic/camera aur ring saath-saath: pehle mic khulne tak ring rukti thi */
+ mediaPromise=getMedia(video).then(s=>{
+  if(!outgoingInvite&&!currentCall){s.getTracks().forEach(t=>t.stop());return s;}
+  localStream=s;
+  if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!muted);
+  showLocal();return s;
+ }).catch(e=>{if(outgoingInvite||currentCall)endCallUI('Mic nahi mila, call band ho gayi',true);throw e;});
  const sendInvite=()=>{
   if(!outgoingInvite)return;
   outgoingInvite.tries++;
   sendReliable(currentContact.uid,{kind:'call-invite',uid,video,version:APP_VERSION});
   inviteTimer=setTimeout(()=>{
    if(!outgoingInvite||outgoingInvite.ringing)return;
-   if(outgoingInvite.tries<3){ensureConn(currentContact);sendInvite();}
+   if(outgoingInvite.tries<4){ensureConn(currentContact);sendInvite();}
    else endCallUI('Call nahi lagi — dost ka app band hai ya woh purana version chala raha hai. Dono par naya version lagao aur app khula rakho.',false);
-  },6000);
+  },3500);
  };
  sendInvite();
  clearTimeout(callTimer);
@@ -1724,9 +1791,11 @@ async function answerInner(){
  if(incomingInvite){
   callState='connecting';
   $('callMsg').textContent='Jud raha hai...';
-  try{localStream=await getMedia(incomingInvite.video);}catch(e){endCallUI('Mic nahi mila, call band ho gayi',true);return;}
-  showLocal();
+  /* accept turant bhejo, mic peeche khulega — media call aane par
+     peer wala hissa localStream ka intezaar kar leta hai */
   sendReliable(incomingInvite.uid,{kind:'call-accept',uid,version:APP_VERSION});
+  mediaPromise=getMedia(incomingInvite.video).then(s=>{if(callState!=='connecting'&&!currentCall){s.getTracks().forEach(t=>t.stop());return s;}localStream=s;showLocal();return s;})
+   .catch(e=>{endCallUI('Mic nahi mila, call band ho gayi',true);throw e;});
   clearTimeout(callTimer);
   callTimer=setTimeout(()=>{if(callState==='connecting'&&!currentCall)endCallUI('Call jud nahi payi — dono ka internet check karo.',true);},30000);
   return;
@@ -1833,11 +1902,11 @@ $('adminGateRetry').onclick=()=>fetchAdminConfig(true);
 $('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
 applyAdminConfig();
 fetchAdminConfig();
-/* setting badle to bina refresh 10 second ke andar lage (app khula ho tab;
+/* setting badle to bina refresh 5 second ke andar lage (app khula ho tab;
    band/background mein check nahi, wapas aate hi visibilitychange check karta hai) */
 let cfgTick=0;setInterval(()=>{if(document.hidden)return;cfgTick++;
- /* gate screen dikh rahi ho to har 5 second, warna har 10 second check */
- if(cfgGate()||cfgTick%2===0)fetchAdminConfig();},5000);
+ /* gate screen dikh rahi ho to har 3 second, warna har 5 second check */
+ if(cfgGate()?cfgTick%3===0:cfgTick%5===0)fetchAdminConfig();},1000);
 window.addEventListener('online',fetchAdminConfig);
 render();
 </script>

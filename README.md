@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.8)
+# Calculator — Chat + Call (version 3.9)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.8).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.9).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -113,3 +113,10 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Dikkat ye thi: app pehle panel ki public copy se setting padhti thi, wahan se jawab milte hi GitHub ki `config.json` padhti hi nahi thi. Panel copy aur GitHub ka data alag hai, isliye GitHub par Maintenance ON hone par bhi panel copy ki band setting ke neeche woh dab gaya aur maintenance screen aayi hi nahi.
 - Ab app har check mein dono raaste saath-saath padhti hai aur setting milati hai: rok wali setting (Maintenance, App Band, Force Update, `min_version`) kisi ek raaste mein bhi ON ho to lagegi. Aam setting panel copy wali chalegi; ek raasta fail ya galat jawab de to dusra akela chalega, dono na mile to purani save setting chalti rahegi.
 - Sach: rok hatane ke liye dono jagah band karna hoga — panel copy mein bhi aur GitHub wali setting mein bhi, warna dusri jagah ki rok lagi rahegi.
+
+## v3.9 — sab fast
+- Setting check ab har 5 second (gate screen par har 3 second), aur panel copy + GitHub dono raaste saath padhe jate hain — jo pehle jawab de usi se screen turant ban jati hai, dusra aaye to setting mila li jati hai. Rok wali setting kisi ek mein bhi ON ho to lagegi, pehle jawab se dabegi nahi.
+- Screen khulna fast: har render mein poori screen (chat list, saare message photo samet, Restore, Calls, Nearby, 100 sound row) dobara nahi banti — sirf khuli hui screen ka badla hissa banta hai, wahi html ho to DOM chhua hi nahi jata.
+- Chat save 200ms mein ek baar hota hai (app band/background ho to turant flush), photo peeche decode hokar async compress hoti hai, voice note ke chunk har second ready rehte hain.
+- Call fast: mic/camera aur ring saath-saath chalte hain (pehle mic khulne tak ring rukti thi), accept turant jata hai, invite retry 3.5 second par hota hai. Message ack retry 2.5 second, typing signal 1.2 second par.
+- Sach: setting lagne ki speed ab bhi panel/agent aur GitHub CDN par nirbhar hai; app ki taraf se check 5 second ka hai. Do-phone live test baaki hai.
