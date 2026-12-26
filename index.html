@@ -70,6 +70,16 @@ header b{flex:1}
 #recBar{border:2px solid #000;border-radius:12px;padding:10px;margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #recBar .grow{flex:1;font-weight:700}
 .pinbox{max-width:380px;margin:14px auto}
+#lockScreen{position:fixed;inset:0;background:#fff;color:#000;z-index:80;padding:18px 14px;overflow:auto}
+#lockScreen .card{max-width:400px;margin:8vh auto}
+#lockScreen input{text-align:center;font-size:22px;letter-spacing:4px}
+.soundlist{max-height:360px;overflow:auto;border:2px solid #000;border-radius:12px}
+.soundrow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #000}
+.soundrow:last-child{border-bottom:0}.soundrow .grow{flex:1;min-width:0}
+.soundrow button{padding:7px 10px}.soundrow.chosen{background:#000;color:#fff}
+.soundrow.chosen button{background:#fff;color:#000;border-color:#fff}
+.chiprow{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chiprow button{padding:7px 11px}
+.chiprow button.active{background:#000;color:#fff}
 .pinbox input{text-align:center;font-size:24px;letter-spacing:8px}
 #verWarn{border:2px solid #000;border-radius:10px;padding:10px;margin:10px 0;font-weight:700}
 @media(max-width:700px){
@@ -101,6 +111,21 @@ header b{flex:1}
 <p id="micMsgD" class="small" style="margin:0"></p>
 <button id="updateBtnD">Update check karo</button>
 </aside>
+</div>
+
+<div id="lockScreen">
+<div class="card">
+<h2 style="margin:4px 0">Calculator</h2>
+<h3 id="lockTitle" style="margin:4px 0">Secret code daalo</h3>
+<p class="small" id="lockHint"></p>
+<label id="lockLabel">Secret code</label>
+<input id="lockInput" type="password" maxlength="12" autocomplete="off" placeholder="••••">
+<div id="lockConfirmWrap" class="hidden"><label>Secret code dobara likho</label><input id="lockInput2" type="password" maxlength="12" autocomplete="off" placeholder="••••"></div>
+<p class="small" id="lockMsg" style="font-weight:700"></p>
+<button id="lockBtn" style="width:100%">Chat kholo</button>
+<button id="lockForgot" class="white hidden" style="width:100%;margin-top:8px">Secret code bhool gaye?</button>
+<p class="small">Secret code sirf is phone mein hash bana kar rakha jata hai, asli code kahin save nahi hota. Code bhool jao to reset ka raasta hai, lekin privacy ke liye reset par is phone ki saari chat, dost list aur Restore data hamesha ke liye saaf ho jayega, phir naya code banana padega.</p>
+</div>
 </div>
 
 <section id="join" class="wrap" style="padding:14px;width:100%">
@@ -194,6 +219,32 @@ header b{flex:1}
 <p class="small" id="verInfo"></p><p class="small">Dhyaan do: app band ho to call/message ki notification nahi aayegi. Ring aur message ke liye app khula rakho; message ruk kar app khulte hi aa jayega.</p>
 </div>
 <div class="card">
+<h3 style="margin:4px 0">Customize Sound</h3>
+<p class="small">100 type ki awaazein hain — Hard, Normal aur Medium. Pehle chuno kis ke liye awaaz set karni hai, phir Suno daba kar check karo aur pasand wali par Set karo dabao. Chuni hui awaaz yaad rahegi. Ring awaaz OFF ho to ring aur message tone dono band rahenge.</p>
+<div class="chiprow" id="soundTargetRow">
+<button data-starget="call">Call ring ke liye</button>
+<button data-starget="msg">Message tone ke liye</button>
+</div>
+<p class="small" id="soundChosen" style="font-weight:700"></p>
+<div class="chiprow" id="soundCatRow">
+<button data-scat="Sab">Sab (100)</button>
+<button data-scat="Hard">Hard</button>
+<button data-scat="Normal">Normal</button>
+<button data-scat="Medium">Medium</button>
+</div>
+<div class="soundlist" id="soundList"></div>
+</div>
+<div class="card">
+<h3 style="margin:4px 0">Chat ka secret code</h3>
+<p class="small">App khulte hi yahi code lagega, sahi code dalne par hi chat khulegi. Code 4 se 12 akshar/number ka rakho aur yaad rakho.</p>
+<label>Purana secret code</label><input id="codeOld" type="password" maxlength="12" autocomplete="off" placeholder="••••">
+<label>Naya secret code</label><input id="codeNew" type="password" maxlength="12" autocomplete="off" placeholder="••••">
+<label>Naya code dobara likho</label><input id="codeNew2" type="password" maxlength="12" autocomplete="off" placeholder="••••">
+<p class="small" id="codeMsg" style="font-weight:700"></p>
+<button id="codeChangeBtn" style="width:100%">Secret code badal do</button>
+<button id="lockNowBtn" class="white" style="width:100%;margin-top:8px">Abhi chat lock karo</button>
+</div>
+<div class="card">
 <h3 style="margin:4px 0">Connection check</h3>
 <div id="connCheck" class="small">Check ho raha hai...</div>
 <button id="connCheckBtn" class="white" style="width:100%;margin-top:8px">Connection check karo</button>
@@ -223,7 +274,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.0';
+const APP_VERSION='3.1';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -336,24 +387,92 @@ function updateStatus(){
 }
 function upsertContact(c){const e=contacts.find(x=>x.uid===c.uid);if(e)Object.assign(e,c);else contacts.push(c);save();render();}
 
-/* ---------- ringtone ---------- */
-let ringCtx,ringTimer;
+/* ---------- customize sound: 100 awaazein ---------- */
+/*SOUNDS_START*/
+const SOUND_CATS=['Hard','Normal','Medium'];
+const SOUNDS=[];
+(function(){
+ const scales={
+  Hard:[220,262,311,370,440,523,622,740,880,1047],
+  Normal:[392,440,494,523,587,659,698,784,880,988],
+  Medium:[330,370,415,440,494,554,587,659,740,831]};
+ const waves={Hard:['sawtooth','square'],Normal:['sine','triangle'],Medium:['triangle','sine']};
+ const counts={Hard:34,Normal:33,Medium:33};let n=0;
+ SOUND_CATS.forEach(cat=>{
+  for(let i=0;i<counts[cat];i++){
+   n++;
+   const sc=scales[cat],base=i%sc.length;
+   const steps=[0,2,4,7,4,2,5,7,9,7,4,2];
+   const notes=[];
+   const len=3+(i%4);
+   for(let j=0;j<len;j++)notes.push(sc[(base+steps[(i+j)%steps.length])%sc.length]*(cat==='Hard'&&j===len-1?2:1));
+   SOUNDS.push({id:'snd'+n,num:n,cat,name:cat+' Tone '+String(i+1).padStart(2,'0'),
+    wave:waves[cat][i%2],notes,
+    step:cat==='Hard'?0.16+(i%3)*0.03:cat==='Medium'?0.24+(i%3)*0.04:0.3+(i%3)*0.05,
+    gain:cat==='Hard'?0.32:cat==='Medium'?0.22:0.16});
+  }
+ });
+})();
+/*SOUNDS_END*/
+let soundTarget='call',soundCat='Sab';
+const soundById=id=>SOUNDS.find(x=>x.id===id)||SOUNDS[0];
+let callSoundId=localStorage.getItem('calc_sound_call')||'snd1';
+let msgSoundId=localStorage.getItem('calc_sound_msg')||'snd35';
+if(!SOUNDS.some(x=>x.id===callSoundId))callSoundId='snd1';
+if(!SOUNDS.some(x=>x.id===msgSoundId))msgSoundId='snd35';
+let audioCtx=null;
+function getAudioCtx(){
+ if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+ if(audioCtx.resume)audioCtx.resume();
+ return audioCtx;
+}
+function playTone(snd,short){
+ try{
+  const ctx=getAudioCtx(),t0=ctx.currentTime+0.02;
+  const notes=short?snd.notes.slice(0,3):snd.notes;
+  notes.forEach((f,i)=>{
+   const o=ctx.createOscillator(),g=ctx.createGain(),t=t0+i*snd.step;
+   o.type=snd.wave;o.frequency.value=f;
+   g.gain.setValueAtTime(0.0001,t);
+   g.gain.exponentialRampToValueAtTime(snd.gain,t+0.02);
+   g.gain.exponentialRampToValueAtTime(0.0001,t+snd.step*1.7);
+   o.connect(g);g.connect(ctx.destination);
+   o.start(t);o.stop(t+snd.step*1.8);
+  });
+  return notes.length*snd.step*1000;
+ }catch(e){return 0;}
+}
+function previewSound(id){playTone(soundById(id),false);if(navigator.vibrate)navigator.vibrate(80);}
+function playMsgTone(){if(ringOn)playTone(soundById(msgSoundId),true);}
+window.previewSound=previewSound;
+window.setSound=id=>{
+ if(soundTarget==='call'){callSoundId=id;try{localStorage.setItem('calc_sound_call',id);}catch(e){}}
+ else{msgSoundId=id;try{localStorage.setItem('calc_sound_msg',id);}catch(e){}}
+ previewSound(id);renderSounds();
+};
+function renderSounds(){
+ const list=$('soundList');if(!list)return;
+ document.querySelectorAll('#soundTargetRow button').forEach(b=>b.classList.toggle('active',b.dataset.starget===soundTarget));
+ document.querySelectorAll('#soundCatRow button').forEach(b=>b.classList.toggle('active',b.dataset.scat===soundCat));
+ $('soundChosen').textContent='Call ring: '+soundById(callSoundId).name+' • Message tone: '+soundById(msgSoundId).name;
+ const chosen=soundTarget==='call'?callSoundId:msgSoundId;
+ list.innerHTML=SOUNDS.filter(x=>soundCat==='Sab'||x.cat===soundCat).map(x=>
+  `<div class="soundrow ${x.id===chosen?'chosen':''}"><span class="grow"><b>${x.num}. ${esc(x.name)}</b><div class="meta">${x.cat} awaaz</div></span><button class="white" onclick="previewSound('${x.id}')">Suno</button><button onclick="setSound('${x.id}')">${x.id===chosen?'Chuna hua':'Set karo'}</button></div>`).join('');
+}
+document.querySelectorAll('#soundTargetRow button').forEach(b=>b.onclick=()=>{soundTarget=b.dataset.starget;renderSounds();});
+document.querySelectorAll('#soundCatRow button').forEach(b=>b.onclick=()=>{soundCat=b.dataset.scat;renderSounds();});
+
+/* ---------- ringtone (chuni hui awaaz) ---------- */
+let ringTimer;
 function startRing(){
  stopRing();if(!ringOn)return;
- try{
-  ringCtx=new (window.AudioContext||window.webkitAudioContext)();
-  const beep=()=>{if(!ringCtx)return;const o=ringCtx.createOscillator(),g=ringCtx.createGain();
-   o.frequency.value=880;o.connect(g);g.connect(ringCtx.destination);
-   g.gain.setValueAtTime(0.25,ringCtx.currentTime);
-   g.gain.exponentialRampToValueAtTime(0.001,ringCtx.currentTime+0.9);
-   o.start();o.stop(ringCtx.currentTime+1);};
-  if(ringCtx.resume)ringCtx.resume();
-  beep();ringTimer=setInterval(()=>{beep();if(navigator.vibrate)navigator.vibrate([400,200,400]);},2000);
-  if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
- }catch(e){}
+ const snd=soundById(callSoundId);
+ const ringOnce=()=>{playTone(snd,false);if(navigator.vibrate)navigator.vibrate([400,200,400]);};
+ ringOnce();
+ ringTimer=setInterval(ringOnce,Math.max(1600,snd.notes.length*snd.step*1000+700));
+ if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }
 function stopRing(){if(ringTimer)clearInterval(ringTimer);ringTimer=null;
- if(ringCtx){try{ringCtx.close();}catch(e){}ringCtx=null;}
  if(navigator.vibrate)navigator.vibrate(0);}
 
 /* ---------- views / render ---------- */
@@ -386,6 +505,7 @@ function render(){
  $('drawerName').textContent=myName||'Calculator';
  $('drawerAvatar').textContent=(myName||'?').trim().charAt(0).toUpperCase()||'?';
  $('drawerVer').textContent='Version '+APP_VERSION;
+ renderSounds();
  const q=($('search').value||'').toLowerCase();
  const sorted=[...contacts].sort((a,b)=>((lastMsg(b.uid)||{}).sentAt||b.lastSeen||0)-((lastMsg(a.uid)||{}).sentAt||a.lastSeen||0));
  $('chatList').innerHTML=sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
@@ -683,6 +803,7 @@ function handleData(d,c){
    if(d.kind==='voice'&&!voiceOk)return; // kharab/bahut bada voice note: ack mat bhejo
    const m={id:d.id,from:d.from||'Dost',fromUid:d.uid,text:d.text||'',photo:(d.photo&&String(d.photo).startsWith('data:image/'))?d.photo:null,voice:voiceOk,voiceDur:Math.min(300,Math.max(0,Number(d.voiceDur)||0)),sentAt:d.sentAt||Date.now(),seenAt:inRoom?Date.now():null,withUid:d.uid};
    messages.push(m);save();render();
+   if(!inRoom)playMsgTone();
    if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
   }
   /* ack tab bhejo jab message sach mein save ho gaya ho (ya duplicate ho).
@@ -871,9 +992,86 @@ function roomConn(c){
  });
 }
 
+/* ---------- chat login secret code ---------- */
+let appUnlocked=false;
+const codeStored=()=>jparse('calc_secret_code',null);
+const validCode=c=>/^[A-Za-z0-9]{4,12}$/.test(c||'');
+function codeHash(code,salt){let h=sha256(salt+':'+code);for(let i=0;i<1000;i++)h=sha256(h+':'+salt+':'+code);return h;}
+function setSecretCode(code){
+ const salt=Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+ try{localStorage.setItem('calc_secret_code',JSON.stringify({salt,hash:codeHash(code,salt)}));}catch(e){}
+}
+function checkSecretCode(code){
+ const st=codeStored();if(!st||!st.salt||!st.hash)return false;
+ return codeHash(code,st.salt)===st.hash;
+}
+function lockUi(){
+ const has=!!codeStored();
+ $('lockTitle').textContent=has?'Secret code daalo':'Apna secret code banao';
+ $('lockHint').textContent=has
+  ?'Chat kholne ke liye apna secret code daalo. Sahi code dalne par hi chat khulegi.'
+  :'Pehli baar apna secret code banao (4 se 12 akshar/number). Phir har baar app khulte hi yahi code lagega, taaki chat sirf tum khol sako. Code yaad rakhna.';
+ $('lockLabel').textContent=has?'Secret code':'Naya secret code (4-12 akshar/number)';
+ $('lockConfirmWrap').classList.toggle('hidden',has);
+ $('lockForgot').classList.toggle('hidden',!has);
+ $('lockBtn').textContent=has?'Chat kholo':'Code set karke chat kholo';
+}
+function unlockApp(){
+ appUnlocked=true;
+ $('lockScreen').classList.add('hidden');
+ if(identity){$('name').value=identity.name||'';$('room').value=identity.room||'';}
+}
+function lockSubmit(){
+ const now=Date.now();
+ const lockUntil=Number(localStorage.getItem('calc_code_lock_until')||0);
+ if(lockUntil>now){$('lockMsg').textContent='Bahut baar galat code dala. '+Math.ceil((lockUntil-now)/1000)+' second ruk kar try karo.';return;}
+ const code=$('lockInput').value.trim();
+ if(!validCode(code)){$('lockMsg').textContent='Secret code 4 se 12 akshar/number ka hona chahiye.';return;}
+ if(!codeStored()){
+  if(code!==$('lockInput2').value.trim()){$('lockMsg').textContent='Dono baar code ek jaisa likho.';return;}
+  setSecretCode(code);
+  $('lockInput').value='';$('lockInput2').value='';$('lockMsg').textContent='';
+  unlockApp();return;
+ }
+ if(checkSecretCode(code)){
+  try{localStorage.removeItem('calc_code_fails');localStorage.removeItem('calc_code_lock_until');}catch(e){}
+  $('lockInput').value='';$('lockMsg').textContent='';
+  unlockApp();
+ }else{
+  let fails=Number(localStorage.getItem('calc_code_fails')||0)+1;
+  $('lockInput').value='';
+  if(fails>=5){
+   try{localStorage.setItem('calc_code_lock_until',String(now+30000));localStorage.removeItem('calc_code_fails');}catch(e){}
+   $('lockMsg').textContent='5 baar galat code. 30 second ruk kar try karo.';
+  }else{
+   try{localStorage.setItem('calc_code_fails',String(fails));}catch(e){}
+   $('lockMsg').textContent='Secret code galat hai. Chat nahi khulegi. Dobara try karo.';
+  }
+ }
+}
+$('lockBtn').onclick=lockSubmit;
+['lockInput','lockInput2'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')lockSubmit();}));
+$('lockForgot').onclick=()=>{
+ if(!confirm('Secret code bhool gaye ho to reset ho jayega, lekin privacy ke liye is phone ki saari chat, dost list, call history aur Restore data hamesha ke liye saaf ho jayega. Pakka reset karun?'))return;
+ if(!confirm('Pakka? Saara data saaf ho jayega aur naya secret code banana padega.'))return;
+ Object.keys(localStorage).filter(k=>k.startsWith('calc_')).forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
+ location.reload();
+};
+$('codeChangeBtn').onclick=()=>{
+ const oldC=$('codeOld').value.trim(),newC=$('codeNew').value.trim();
+ if(!checkSecretCode(oldC)){$('codeMsg').textContent='Purana secret code galat hai.';return;}
+ if(!validCode(newC)){$('codeMsg').textContent='Naya code 4 se 12 akshar/number ka rakho.';return;}
+ if(newC!==$('codeNew2').value.trim()){$('codeMsg').textContent='Dono baar naya code ek jaisa likho.';return;}
+ setSecretCode(newC);
+ $('codeOld').value='';$('codeNew').value='';$('codeNew2').value='';
+ $('codeMsg').textContent='Secret code badal gaya. Agli baar app khulte hi naya code lagega.';
+};
+$('lockNowBtn').onclick=()=>location.reload();
+lockUi();
+
 let joined=false;
 function join(){
- if(joined)return;
+ if(joined||!appUnlocked)return;
  myName=$('name').value.trim();room=$('room').value.trim();
  if(!myName){alert('Apna naam bharo.');return;}
  if(room&&room.replace(/[^a-z0-9]/gi,'').length<3){alert('Room code kam se kam 3 akshar/number ka rakho, jaise dost123.');return;}
@@ -1298,6 +1496,7 @@ $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
 $('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));
 $('updateBtnD').onclick=()=>checkUpdate($('updateBtnD'));
 window.__calcBack=()=>{
+ if(!appUnlocked)return true;
  if(rec){stopRecording(false);return true;}
  if($('drawer').classList.contains('open')){closeDrawer();return true;}
  if(!$('callBox').classList.contains('hidden')){endCallUI('Call kaat di',true);return true;}

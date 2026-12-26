@@ -1,6 +1,13 @@
-# Calculator — Chat + Call (version 3.0)
+# Calculator — Chat + Call (version 3.1)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.0).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.1).
+
+## 3.1 mein naya (Customize Sound, chat secret code)
+
+- **Customize Sound (Settings)**: **100 type ki awaazein** — **Hard (34), Normal (33), Medium (33)**. Pehle chuno **Call ring ke liye** ya **Message tone ke liye**, phir **Suno** daba kar awaaz check karo aur pasand wali par **Set karo** dabao. Call ring aur message tone alag-alag set hoti hain aur chuni hui awaaz yaad rehti hai. Ring awaaz OFF ho to ring aur message tone dono band rahenge.
+- **Chat login secret code**: app khulte hi secret code mangta hai. Pehli baar apna code banao (4 se 12 akshar/number, dobara likh kar confirm), phir har baar app khulte hi wahi code dalne par hi chat khulegi. Galat code par chat nahi khulegi; 5 baar galat dala to 30 second rukna padega. Code phone mein **hash (SHA-256 + salt)** bana kar rakha jata hai, asli code kahin save nahi hota.
+- **Secret code badalna**: Settings → "Chat ka secret code" mein purana code daal kar naya code set karo. Wahi "Abhi chat lock karo" button bhi hai.
+- **Secret code bhool gaye to**: lock screen par "Secret code bhool gaye?" se reset hoga, lekin privacy ke liye reset par is phone ki **saari chat, dost list, call history aur Restore data hamesha ke liye saaf** ho jayega, phir naya code banana padega. Isiliye code yaad rakhna.
 
 ## 3.0 mein naya (Restore PIN, auto-delete hata, voice note)
 
