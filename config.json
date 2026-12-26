@@ -1,6 +1,6 @@
 {
   "app_on": true,
-  "maintenance": false,
+  "maintenance": true,
   "force_update": false,
   "min_version": "",
   "mode": "normal",
@@ -17,9 +17,9 @@
   "video_call_enabled": true,
   "ring_on": null,
   "vibration": true,
-  "secret_code_enabled": true,
+  "secret_code_enabled": false,
   "restore_pin_enabled": true,
   "call_sound": null,
-  "message_tone": null,
-  "max_message_length": 4000
+  "message_tone": "snd49",
+  "max_message_length": 100
 }
