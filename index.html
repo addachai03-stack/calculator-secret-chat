@@ -286,11 +286,12 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='3.6';
+const APP_VERSION='3.7';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
 const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json';
+const PANEL_CONFIG_URL='https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
 let uid=localStorage.getItem('calc_uid');
 if(!uid){uid=Math.random().toString(36).slice(2,10);localStorage.setItem('calc_uid',uid);}
@@ -306,7 +307,8 @@ let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
 
 /* ---------- Admin Panel config ----------
-   Panel ki config.json GitHub repo se padhi jati hai. Panel ka export
+   Setting pehle panel ki public copy se seedha padhi jati hai
+   (getPublicConfig), na mile to GitHub repo ki config.json backup hai. Panel ka export
    {settings:{...}} jaisa bhi ho sakta hai aur seedhi flat config bhi —
    dono format samjhe jate hain, aur key ke aam naam (app_on/appOn/
    maintenance/force_update/mode...) sab chalte hain. Internet na ho to
@@ -396,6 +398,27 @@ function adminGateState(cfg,appVersion){
  if(cfg.minVersion&&cmpVersion(cfg.minVersion,appVersion)>0)return 'force-update';
  return '';
 }
+
+const CFG_KNOWN_KEYS=['app_on','appOn','maintenance','force_update','forceUpdate','mode','announcement','chat_enabled','photo_enabled','voice_enabled','typing_enabled','delete_enabled','nearby_enabled','requests_enabled','call_enabled','audio_call_enabled','video_call_enabled','secret_code_enabled','restore_pin_enabled','call_sound','message_tone','max_message_length'];
+/* Jawab seedha config ho ya lapeta hua ({data:...}/{result:...}/
+   {output:...}/{value:...}/{config:...}/{settings:...}, ya JSON string),
+   andar se asli config nikalo. Config jaisi koi key hi na mile to null —
+   galat jawab par default setting laga kar app ka haal nahi badalna hai. */
+function extractAdminConfig(raw,depth){
+ if(raw===null||raw===undefined||(depth||0)>6)return null;
+ if(typeof raw==='string'){
+  const t=raw.trim();
+  if(t.startsWith('{')){try{return extractAdminConfig(JSON.parse(t),(depth||0)+1);}catch(e){return null;}}
+  return null;
+ }
+ if(typeof raw!=='object'||Array.isArray(raw))return null;
+ if(CFG_KNOWN_KEYS.some(k=>raw[k]!==undefined))return raw;
+ for(const k of ['data','result','output','value','config','settings','controls','payload','body']){
+  const inner=extractAdminConfig(raw[k],(depth||0)+1);
+  if(inner)return inner;
+ }
+ return null;
+}
 /*ADMIN_CONFIG_END*/
 let adminCfg=normalizeAdminConfig(jparse('calc_admin_config',null));
 let adminCfgAt=Number(localStorage.getItem('calc_admin_config_at')||0);
@@ -450,6 +473,49 @@ function netFetchJson(url){
  try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(8000);}catch(e){}
  return fetch(url,opts).then(r=>{if(!r.ok)throw new Error('no');return r.json();});
 }
+
+/* Panel copy ko POST: APK mein Java bridge (sirf wahi ek URL), browser
+   mein aam fetch. Jawab JSON na ho to reject — backup raasta chalega. */
+function netPostJson(url,bodyObj){
+ if(window.AndroidNet&&AndroidNet.postText){
+  return new Promise((resolve,reject)=>{
+   const id='n'+(++netSeq);
+   netCallbacks[id]={resolve,reject};
+   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},12000);
+   try{AndroidNet.postText(url,JSON.stringify(bodyObj),id);}catch(e){delete netCallbacks[id];reject(e);}
+  });
+ }
+ const opts={method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(bodyObj)};
+ try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(8000);}catch(e){}
+ return fetch(url,opts).then(r=>{if(!r.ok)throw new Error('no');return r.json();});
+}
+/* Panel action ke request format ke aam roop; jo roop ek baar chal jaye
+   wahi yaad rakh lo, phir har baar sirf wahi bhejo. */
+const PANEL_PAYLOADS=[
+ {action:'getPublicConfig',args:{}},
+ {name:'getPublicConfig',args:{}},
+ {action:'getpublicconfig',args:{}},
+ {getPublicConfig:{}}
+];
+async function fetchPanelConfig(){
+ let order=PANEL_PAYLOADS.map((_,i)=>i);
+ const saved=Number(localStorage.getItem('calc_panel_payload')||-1);
+ if(saved>=0&&saved<PANEL_PAYLOADS.length)order=[saved,...order.filter(i=>i!==saved)];
+ let lastErr=null;
+ for(const i of order){
+  try{
+   const j=await netPostJson(PANEL_CONFIG_URL,PANEL_PAYLOADS[i]);
+   const cfg=extractAdminConfig(j);
+   if(cfg){
+    try{localStorage.setItem('calc_panel_payload',String(i));}catch(e){}
+    return cfg;
+   }
+   lastErr=new Error('panel-config-nahi-mili');
+  }catch(e){lastErr=e;}
+  /* yaad rakha roop fail ho to baaki roop bhi try karo (format badla ho sakta hai) */
+ }
+ throw lastErr||new Error('panel');
+}
 let adminCfgFetching=false,adminCfgFails=0,adminCfgSeq=0;
 async function fetchAdminConfig(force){
  if(adminCfgFetching&&!force)return;
@@ -461,8 +527,19 @@ async function fetchAdminConfig(force){
  try{
   for(let attempt=0;attempt<3;attempt++){
   try{
-   /* ?t= har baar alag + random: GitHub CDN ki purani cached config na mile */
-   const j=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
+   /* Pehle panel copy se seedha (wahan setting badalte hi yahan lagegi,
+      beech mein koi push/approval nahi). Panel na mile ya jawab galat
+      ho to GitHub config.json backup raasta hai. */
+   let j=null;
+   /* panel sirf pehli koshish mein; fail ho to baaki koshish GitHub par,
+      warna har check mein bahut saari nakam request jayengi */
+   if(attempt===0){try{j=await fetchPanelConfig();}catch(e){j=null;}}
+   if(!j){
+    /* ?t= har baar alag + random: GitHub CDN ki purani cached config na mile */
+    const gj=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
+    j=extractAdminConfig(gj);
+    if(!j)throw new Error('config-nahi-mili');
+   }
    if(seq!==adminCfgSeq)return; /* isse nayi check shuru ho chuki hai */
    adminCfg=normalizeAdminConfig(j);
    adminCfgAt=Date.now();

@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 3.6)
+# Calculator — Chat + Call (version 3.7)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.6).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.7).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -103,3 +103,8 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Ab har safal setting check par screen setting se milayi jati hai — maintenance band hote hi screen bina refresh hat jayegi. Gate screen par check har 5 second hota hai.
 - "Dobara check karo" ab turant force check karta hai aur button par "Check ho raha hai..." / "Setting nahi mili" dikhata hai.
 - 5 minute se purani cached gate setting par app khulte hi nahi atkegi, aur setting 6 baar lagatar na mile (~1 minute) to purani gate setting hata kar app khul jayegi; nayi setting milte hi phir lagegi.
+
+## v3.7 — setting panel copy se seedha
+- App har 10 second mein pehle Admin Panel ki public copy se setting seedha padhti hai (getPublicConfig), isliye panel copy mein setting badalte hi app par lag jayegi — beech mein GitHub push ya approval card nahi.
+- Panel copy na mile ya jawab galat ho to GitHub repo ki `config.json` backup raasta chalega; dono na mile to purani save setting chalti rahegi, app band nahi hoga.
+- Sach: setting **panel ki public copy** mein badalni hai; asal panel aur copy ka data alag hai, asal panel mein badli setting app tak nahi jayegi.
