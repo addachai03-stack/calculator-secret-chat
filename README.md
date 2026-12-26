@@ -1,6 +1,14 @@
-# Calculator — Chat + Call (version 2.9)
+# Calculator — Chat + Call (version 3.0)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 2.9).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 3.0).
+
+## 3.0 mein naya (Restore PIN, auto-delete hata, voice note)
+
+- **Restore PIN**: Restore kholne par PIN mangta hai. Pehli baar apna 4-6 number ka PIN banao, phir har baar Restore kholne par wahi PIN dalne se khulega. Dusri screen par jaate hi ya app background mein jaate hi Restore phir band ho jata hai. PIN phone mein **hash (SHA-256 + salt)** bana kar rakha jata hai, asli PIN kahin save nahi hota. 5 baar galat PIN dala to 30 second rukna padega. PIN badalna ho to Restore khol kar "Restore PIN badlo" dabao (purana PIN lagega).
+- **PIN bhool gaye to**: "PIN bhool gaye?" se PIN reset ho jayega, lekin privacy ke liye reset par Restore mein rakhi purani delete hui chat **hamesha ke liye saaf** ho jayegi. Isiliye PIN yaad rakhna.
+- **1 minute wala auto-delete hata diya**: message/photo/voice note seen hone par khud delete nahi honge. Message tab tak rahega jab tak tum khud **Delete karo** na dabao. Apna message kabhi bhi delete kar sakte ho, dono taraf se hat-ta hai aur Restore (PIN ke peeche) mein dikhta hai.
+- **Voice note**: chat mein **Mic** dabao, bolo, phir **Voice note bhejo** dabao (zyada se zyada 2 minute). Dusri taraf **▶ Suno** button aur kitne second ka hai woh dikhega, dabane par chalega, phir dabane par rukega. Mic permission na mile to saaf message aayega ki Settings se Microphone Allow karo. Voice note bhi delete/Restore mein jata hai, photo ki tarah.
+- Sach: voice note ke liye **dono phone par v3.0** chahiye, purana version voice note nahi lega. Kuch phone par dusre phone ke format (mp4/webm) ka voice note play nahi bhi ho sakta hai, tab app saaf bata dega.
 
 ## 2.9 mein fix (Update button)
 - **Update button dabane se kuch nahi hota tha**, baar-baar APK alag se download karni padti thi. Ab Update dabao → naya version ho to **app ke andar se hi APK download** hota hai (repo ki `Calculator.apk` file se) → download poora hote hi **Android ki install screen khud khul jati hai**. Pehli baar Android "is app ko install karne do" wali permission mang sakta hai: Allow karke wapas aao, install screen khud khul jayegi.
@@ -52,9 +60,10 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - **Nearby log**: online log dikhte hain, **Request bhejo**, dusra **Accept** kare tabhi chat shuru. Accept ke bina message/call-signal nahi aata.
 - Ek baar join kar liya to **naam aur room code yaad** rehta hai. Room code tum khud banate ho, dost ko batate ho, dono ek hi code daalte hain.
 - **Audio/video call**, ring ki awaaz + vibration (Settings se ON/OFF), front/back **camera switch**, camera na mile to awaaz wali call, **Mute/Speaker**.
-- Message/photo **seen hote hi 60 second countdown**, phir delete. Seen tab ginta hai jab chat khuli ho.
+- Message/photo/voice note seen hone par khud delete **nahi** hote; jab chaaho khud delete karo.
 - Apna message **kabhi bhi khud delete** (dono taraf se).
-- **Restore**: delete hui chat kab bheji/seen/delete — detail ke saath, Restore ya permanent delete.
+- **Restore (PIN se band)**: delete hui chat kab bheji/seen/delete — detail ke saath, Restore ya permanent delete. Har baar kholne par PIN lagega.
+- **Voice note**: Mic se record karke bhejo, dusri taraf Suno button se play hota hai, second bhi dikhte hain.
 - **Typing indicator**, **online/last seen**, **Block/Unblock**, **call history**, **Mic test**.
 - **Update button**: naya version ho to app ke andar se hi APK download karke Android install screen khol deta hai. Ek tap Install tumhe dabana padega, Android khud install nahi karne deta.
 

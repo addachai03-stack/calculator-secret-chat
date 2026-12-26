@@ -66,6 +66,11 @@ header b{flex:1}
 #drawerPanel button.active{background:#000;color:#fff}
 #drawerPanel hr{border:0;border-top:2px solid #000;width:100%}
 #drawerClose{align-self:flex-end;text-align:center!important}
+.voicebtn{border-radius:999px;padding:8px 16px}
+#recBar{border:2px solid #000;border-radius:12px;padding:10px;margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#recBar .grow{flex:1;font-weight:700}
+.pinbox{max-width:380px;margin:14px auto}
+.pinbox input{text-align:center;font-size:24px;letter-spacing:8px}
 #verWarn{border:2px solid #000;border-radius:10px;padding:10px;margin:10px 0;font-weight:700}
 @media(max-width:700px){
  #layout{flex-direction:column-reverse}
@@ -141,9 +146,10 @@ header b{flex:1}
 <div id="verWarn" class="hidden"></div>
 <div id="msgs"></div>
 <div id="typing"></div>
-<div class="row"><input id="text" placeholder="Message likho"><button id="photoBtn" class="white">Photo</button><button id="sendBtn">Bhejo</button></div>
+<div id="recBar" class="hidden"><span class="grow">● Recording ho rahi hai <span id="recTime">0:00</span></span><button id="recSend">Voice note bhejo</button><button id="recCancel" class="white">Radd karo</button></div>
+<div class="row"><input id="text" placeholder="Message likho"><button id="voiceBtn" class="white" title="Voice note record karo">Mic</button><button id="photoBtn" class="white">Photo</button><button id="sendBtn">Bhejo</button></div>
 <input type="file" id="photoInput" accept="image/*" class="hidden">
-<p class="small">Message ya photo seen hote hi 60 second ka countdown chalega, phir delete ho jayega. ✓ = pahunch gaya, ✓✓ = seen. Apna message tum kabhi bhi khud delete kar sakte ho.</p>
+<p class="small">Message, photo aur voice note tab tak rahenge jab tak tum khud delete na karo — seen hone par khud delete nahi honge. ✓ = pahunch gaya, ✓✓ = seen. Apna message kabhi bhi Delete karo se dono taraf se hata sakte ho; delete kiya hua Restore mein dikhega, jo PIN se khulta hai. Voice note ke liye Mic dabao, bol kar "Voice note bhejo" dabao.</p>
 </section>
 
 <section id="view-nearby" class="hidden">
@@ -155,7 +161,22 @@ header b{flex:1}
 </section>
 
 <section id="view-calls" class="hidden"><h2 style="margin:4px 0">Call history</h2><div id="callHist"></div></section>
-<section id="view-restore" class="hidden"><h2 style="margin:4px 0">Delete hui chat</h2><div id="vault"></div></section>
+<section id="view-restore" class="hidden"><h2 style="margin:4px 0">Delete hui chat (Restore)</h2>
+<div id="pinLock" class="card pinbox">
+<h3 id="pinTitle" style="margin:4px 0">Restore band hai</h3>
+<p class="small" id="pinHint"></p>
+<div id="pinOldWrap" class="hidden"><label>Purana PIN</label><input id="pinOld" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></div>
+<label id="pinLabel">PIN</label><input id="pinInput" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••">
+<div id="pinConfirmWrap" class="hidden"><label>PIN dobara likho</label><input id="pinInput2" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></div>
+<p class="small" id="pinMsg" style="font-weight:700"></p>
+<button id="pinBtn" style="width:100%">PIN daal kar kholo</button>
+<button id="pinCancel" class="white hidden" style="width:100%;margin-top:8px">Radd karo</button>
+<button id="pinForgot" class="white hidden" style="width:100%;margin-top:8px">PIN bhool gaye?</button>
+<p class="small">PIN sirf is phone mein rehta hai, hash bana kar rakha jata hai — asli PIN kahin save nahi hota. PIN bhool jao to reset ka raasta hai, lekin privacy ke liye reset par Restore ki purani delete hui chat hamesha ke liye saaf ho jayegi.</p>
+</div>
+<div id="vault"></div>
+<button id="pinChange" class="white hidden" style="width:100%;margin-top:10px">Restore PIN badlo</button>
+</section>
 
 <section id="view-settings" class="hidden">
 <h2 style="margin:4px 0">Settings</h2>
@@ -202,7 +223,7 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='2.9';
+const APP_VERSION='3.0';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
@@ -219,6 +240,8 @@ let contacts=jarr('calc_contacts').filter(c=>c&&c.uid&&c.peerId);
 let blocked=jarr('calc_blocked').filter(u=>typeof u==='string');
 let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
+let restoreUnlocked=false,pinChanging=false,pinFails=0,pinLockUntil=0;
+let voiceAudio=null,voicePlayingId=null;
 let peerOpen=false,peerRetries=0,callState='',incomingInvite=null,outgoingInvite=null,inviteTimer=null,timerInt=null;
 const lastPong={};
 const conns={};        // uid -> EK hi data connection (dono taraf same)
@@ -230,7 +253,7 @@ const save=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=messa
  const put=()=>{localStorage.setItem('calc_msgs',JSON.stringify(messages));localStorage.setItem('calc_vault',JSON.stringify(vault));localStorage.setItem('calc_calls',JSON.stringify(calls));localStorage.setItem('calc_contacts',JSON.stringify(contacts));localStorage.setItem('calc_blocked',JSON.stringify(blocked));};
  try{put();}catch(e){
   /* storage bhar gaya: sabse purani vault photo hata kar dobara try */
-  vault=vault.map((m,i)=>i>20?{...m,photo:null}:m);
+  vault=vault.map((m,i)=>i>20?{...m,photo:null,voice:null}:m);
   try{put();}catch(e2){vault=vault.slice(0,20);messages=messages.slice(-100);
    try{put();}catch(e3){}
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
@@ -246,6 +269,64 @@ const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
    ack ja chuka hota tha par message dusri taraf dikhta hi nahi tha. */
 const safeMsgId=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(v);
 const newMsgId=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+const fmtDur=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const msgPayload=m=>({kind:m.voice?'voice':m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo||null,voice:m.voice||null,voiceDur:m.voiceDur||0,sentAt:m.sentAt,version:APP_VERSION});
+/* SHA-256 (PIN ko plain text mein na rakhne ke liye) */
+function sha256(ascii){
+ const maxWord=Math.pow(2,32);let result='';
+ const words=[];const asciiBitLength=ascii.length*8;
+ let hash=sha256.h=sha256.h||[];const k=sha256.k=sha256.k||[];
+ let primeCounter=k.length;const isComposite={};
+ for(let candidate=2;primeCounter<64;candidate++){
+  if(!isComposite[candidate]){
+   for(let i=0;i<313;i+=candidate)isComposite[i]=candidate;
+   hash[primeCounter]=(Math.pow(candidate,0.5)*maxWord)|0;
+   k[primeCounter++]=(Math.pow(candidate,1/3)*maxWord)|0;
+  }
+ }
+ ascii+='\x80';
+ while(ascii.length%64-56)ascii+='\x00';
+ for(let i=0;i<ascii.length;i++){
+  const j=ascii.charCodeAt(i);if(j>>8)return '';
+  words[i>>2]|=j<<((3-i)%4)*8;
+ }
+ words[words.length]=(asciiBitLength/maxWord)|0;
+ words[words.length]=asciiBitLength;
+ const rr=(v,a)=>(v>>>a)|(v<<(32-a));
+ for(let j=0;j<words.length;){
+  const w=words.slice(j,j+=16);const oldHash=hash;hash=hash.slice(0,8);
+  for(let i=0;i<64;i++){
+   const w15=w[i-15],w2=w[i-2];
+   const a=hash[0],e=hash[4];
+   const temp1=hash[7]
+    +(rr(e,6)^rr(e,11)^rr(e,25))
+    +((e&hash[5])^((~e)&hash[6]))
+    +k[i]
+    +(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]+(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);
+   const temp2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&hash[1])^(a&hash[2])^(hash[1]&hash[2]));
+   hash=[(temp1+temp2)|0].concat(hash);
+   hash[4]=(hash[4]+temp1)|0;
+  }
+  for(let i=0;i<8;i++)hash[i]=(hash[i]+oldHash[i])|0;
+ }
+ for(let i=0;i<8;i++){
+  for(let j=3;j+1;j--){
+   const b=(hash[i]>>(j*8))&255;
+   result+=((b<16)?'0':'')+b.toString(16);
+  }
+ }
+ return result;
+}
+const pinStored=()=>jparse('calc_restore_pin',null);
+function pinHash(pin,salt){let h=sha256(salt+':'+pin);for(let i=0;i<1000;i++)h=sha256(h+':'+salt+':'+pin);return h;}
+function setPin(pin){
+ const salt=Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+ try{localStorage.setItem('calc_restore_pin',JSON.stringify({salt,hash:pinHash(pin,salt)}));}catch(e){}
+}
+function checkPin(pin){
+ const st=pinStored();if(!st||!st.salt||!st.hash)return false;
+ return pinHash(pin,st.salt)===st.hash;
+}
 const connGen={};      // uid -> sabse nayi connection generation jo dekhi
 const isOnline=u=>{const c=conns[u];return !!(c&&c.open&&(Date.now()-(lastPong[u]||0)<15000));};
 function updateStatus(){
@@ -278,6 +359,8 @@ function stopRing(){if(ringTimer)clearInterval(ringTimer);ringTimer=null;
 /* ---------- views / render ---------- */
 function showView(v){
  currentView=v;
+ /* Restore har baar kholne par PIN mange; dusri screen par jaate hi band */
+ restoreUnlocked=false;pinChanging=false;
  ['chats','room','nearby','calls','restore','settings'].forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
  document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v||(v==='room'&&b.dataset.view==='chats')));
  document.querySelectorAll('#drawerPanel button[data-dview]').forEach(b=>b.classList.toggle('active',b.dataset.dview===v||(v==='room'&&b.dataset.dview==='chats')));
@@ -308,7 +391,7 @@ function render(){
  $('chatList').innerHTML=sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
   const lm=lastMsg(c.uid);const on=isOnline(c.uid);
   const unread=messages.filter(m=>m.withUid===c.uid&&m.fromUid!==uid&&!m.seenAt).length;
-  const last=lm?(lm.photo?'Photo':lm.text):'Abhi koi message nahi';
+  const last=lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi';
   return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
  }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>';
 
@@ -323,19 +406,36 @@ function render(){
   $('blockBtn').textContent=isBlocked(currentContact.uid)?'Unblock':'Block';
   const list=messages.filter(m=>m.withUid===currentContact.uid);
   $('msgs').innerHTML=list.map(m=>{
-   let cd='';
-   if(m.seenAt){const left=Math.max(0,60-Math.floor((Date.now()-m.seenAt)/1000));cd=' • delete hone mein '+left+'s';}
    const tick=m.fromUid===uid?(m.seenAt?' ✓✓ seen':(m.delivered?' ✓ pahunch gaya':(m.failed?' ✗ nahi gaya':' … bhej raha hai'))):'';
-   const body=(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo">`:esc(m.text);
+   const body=(m.voice&&String(m.voice).startsWith('data:audio/'))
+    ?`<span class="row"><button class="white voicebtn" data-vbtn="${m.id}" onclick="toggleVoice('${m.id}')">${(voicePlayingId===m.id&&voiceAudio&&!voiceAudio.paused)?'❚❚ Roko':'▶ Suno'}</button><span>Voice note • ${fmtDur(m.voiceDur)}</span></span>`
+    :(m.photo&&String(m.photo).startsWith('data:image/'))?`<img src="${m.photo}" alt="photo">`:esc(m.text);
    const retry=(m.fromUid===uid&&m.failed&&!m.delivered)?`<br><button class="delbtn" onclick="resendMsg('${m.id}')">Dobara bhejo</button>`:'';
    const del=m.fromUid===uid?`<br><button class="delbtn" onclick="deleteMine('${m.id}')">Delete karo</button>`:'';
-   return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}${cd}</div>${retry}${del}</div>`;
+   return `<div class="msg ${m.fromUid===uid?'me':'other'}">${body}<div class="meta">${esc(m.from)} • ${fmt(m.sentAt)}${tick}</div>${retry}${del}</div>`;
   }).join('')||'<p>Abhi koi message nahi hai. Pehla message bhejo.</p>';
   const nearBottom=$('msgs').scrollHeight-$('msgs').scrollTop-$('msgs').clientHeight<160;
   if(nearBottom||window._forceScroll)$('msgs').scrollTop=$('msgs').scrollHeight;
   window._forceScroll=false;
  }
- $('vault').innerHTML=vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>';
+ /* Restore PIN se band hai: PIN khule bina delete hui chat screen par
+    aati hi nahi (DOM mein bhi nahi), taaki privacy bani rahe */
+ const hasPin=!!pinStored();
+ const pinMode=!hasPin?'set':(pinChanging?'change':'unlock');
+ $('pinLock').classList.toggle('hidden',restoreUnlocked);
+ $('pinChange').classList.toggle('hidden',!restoreUnlocked);
+ $('pinOldWrap').classList.toggle('hidden',pinMode!=='change');
+ $('pinConfirmWrap').classList.toggle('hidden',pinMode==='unlock');
+ $('pinForgot').classList.toggle('hidden',pinMode!=='unlock');
+ $('pinCancel').classList.toggle('hidden',pinMode!=='change');
+ $('pinTitle').textContent=pinMode==='set'?'Restore ke liye PIN banao':pinMode==='change'?'Restore PIN badlo':'Restore band hai';
+ $('pinLabel').textContent=pinMode==='unlock'?'PIN daalo':'Naya PIN (4-6 number)';
+ $('pinBtn').textContent=pinMode==='set'?'PIN set karke kholo':pinMode==='change'?'PIN badal do':'PIN daal kar kholo';
+ $('pinHint').textContent=pinMode==='set'
+  ?'Pehli baar apna 4-6 number ka PIN banao. Phir har baar Restore kholne par yahi PIN lagega, taaki delete hui chat koi aur na dekh sake. PIN yaad rakhna.'
+  :pinMode==='change'?'Purana PIN aur naya PIN daalo.'
+  :'Delete hui chat dekhne ke liye apna PIN daalo.';
+ $('vault').innerHTML=!restoreUnlocked?'':(vault.map((m,i)=>`<div class="card"><b>${esc(m.from)}:</b> ${(m.voice&&String(m.voice).startsWith('data:audio/'))?'<span class="row"><button class="white voicebtn" data-vbtn="'+m.id+'" onclick="toggleVoice(\''+m.id+'\')">'+((voicePlayingId===m.id&&voiceAudio&&!voiceAudio.paused)?'❚❚ Roko':'▶ Suno')+'</button><span>Voice note • '+fmtDur(m.voiceDur)+'</span></span>':(m.photo&&String(m.photo).startsWith('data:image/'))?'<img src="'+m.photo+'" style="max-width:200px;border-radius:10px">':esc(m.text)}<div class="meta">Bheja: ${fmt(m.sentAt)}<br>Seen: ${fmt(m.seenAt)}<br>Delete: ${fmt(m.deletedAt)}</div><div class="row"><button onclick="restoreMsg(${i})">Restore karo</button><button class="white" onclick="permDelete(${i})">Hamesha ke liye delete</button></div></div>`).join('')||'<p>Delete hui koi chat nahi hai.</p>');
  $('callHist').innerHTML=calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>';
  $('requests').innerHTML=pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join('');
  const cc=$('connCheck');
@@ -356,10 +456,11 @@ function render(){
  }
  $('people').innerHTML=nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>';
 }
-window.restoreMsg=i=>{const m=vault.splice(i,1)[0];m.seenAt=null;messages.push(m);save();render();};
-window.permDelete=i=>{vault.splice(i,1);save();render();};
+window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
+window.permDelete=i=>{if(!restoreUnlocked)return;const m=vault[i];if(m&&voicePlayingId===m.id)stopVoice();vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
  const m=messages.find(x=>x.id===id);if(!m)return;
+ if(voicePlayingId===id)stopVoice();
  messages=messages.filter(x=>x.id!==id);
  clearTimeout(ackTimers[id]);delete ackTimers[id];
  if(queues[m.withUid])queues[m.withUid]=queues[m.withUid].filter(q=>q.id!==id);
@@ -382,17 +483,14 @@ function markSeen(u){
   }});
  if(changed){save();render();}
 }
-/* seen ke 60s baad delete -> vault */
+/* Message seen hone par khud delete NAHI hota (1 minute wala auto-delete
+   hata diya gaya hai). Message tab tak rehta hai jab tak user khud
+   Delete karo na dabaye; delete kiya hua Restore (PIN) mein jata hai. */
 setInterval(()=>{
- const now=Date.now();let changed=false;
- messages=messages.filter(m=>{
-  if(m.seenAt&&now-m.seenAt>=60000){vault.unshift({...m,deletedAt:now});changed=true;return false;}
-  return true;});
- if(changed)save();
  if(document.hidden)return;
  /* har second poori screen dobara banane se photo flicker aur click miss
-    hota tha — sirf countdown chal raha ho ya Nearby khula ho tab render */
- if(!$('layout').classList.contains('hidden')&&(changed||messages.some(m=>m.seenAt)||currentView==='nearby'))render();
+    hota tha — sirf Nearby khula ho tab render (online list taaza rahe) */
+ if(!$('layout').classList.contains('hidden')&&currentView==='nearby')render();
 },1000);
 
 /* presence heartbeat: ping/pong + atki connection dobara jodna */
@@ -409,7 +507,8 @@ setInterval(()=>{
  updateStatus();
 },5000);
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden||!peerOpen)return;
+ if(document.hidden){restoreUnlocked=false;pinChanging=false;return;}
+ if(!peerOpen)return;
  /* screen band/background mein connection mar sakta hai: wapas aate hi
     har dost ka connection pakka check karo, atka ho to naya banao */
  contacts.forEach(c=>{if(!isBlocked(c.uid))ensureConn(c);});
@@ -483,7 +582,7 @@ function flushQueue(u){
     tha, isliye delivered-par-seen-nahi wala purana message bhi ek baar
     dobara bhejo — dusri taraf duplicate khud ruk jata hai. */
  messages.filter(m=>m.withUid===u&&m.fromUid===uid&&!m.failed&&(!m.delivered||(!m.seenAt&&Date.now()-(m.sentAt||0)<7*24*3600*1000)))
-  .forEach(m=>{try{c.send({kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});}catch(e){}armAck(m);});
+  .forEach(m=>{try{c.send(msgPayload(m));}catch(e){}armAck(m);});
 }
 function ensureConn(contact){
  if(!contact||!peer||!peerOpen)return null;
@@ -534,7 +633,7 @@ function armAck(m){
   cur.tries=(cur.tries||0)+1;
   if(cur.tries>6){cur.failed=true;save();render();return;}
   if(cur.tries>=2&&callWithUid!==cur.withUid)forceReconnect(cur.withUid);
-  sendReliable(cur.withUid,{kind:cur.photo?'photo':'msg',uid,id:cur.id,from:cur.from,text:cur.text,photo:cur.photo,sentAt:cur.sentAt,version:APP_VERSION});
+  sendReliable(cur.withUid,msgPayload(cur));
   save();render();armAck(cur);
  },4000);
 }
@@ -542,7 +641,7 @@ window.resendMsg=id=>{
  const m=messages.find(x=>x.id===id);if(!m)return;
  m.failed=false;m.tries=0;save();render();
  forceReconnect(m.withUid);
- sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});
+ sendReliable(m.withUid,msgPayload(m));
  armAck(m);
 };
 
@@ -572,7 +671,7 @@ function handleData(d,c){
  /* Message har haal mein lo (block ke alawa): accept/friend state
     mismatch par pehle message chup-chaap gir jata tha aur bhejne wale
     ko pata bhi nahi chalta tha. Dost list mein na ho to jod lo. */
- if(d.kind==='msg'||d.kind==='photo'){
+ if(d.kind==='msg'||d.kind==='photo'||d.kind==='voice'){
   if(!safeMsgId(d.id))return; // galat id: ack mat bhejo, sender ko pata chale
   registerConn(c,d.uid);lastPong[d.uid]=Date.now();
   if(!isContact(d.uid))
@@ -580,7 +679,9 @@ function handleData(d,c){
   if(!seenIds.has(d.id)){
    seenIds.add(d.id);
    const inRoom=!document.hidden&&currentView==='room'&&currentContact&&currentContact.uid===d.uid;
-   const m={id:d.id,from:d.from||'Dost',fromUid:d.uid,text:d.text||'',photo:(d.photo&&String(d.photo).startsWith('data:image/'))?d.photo:null,sentAt:d.sentAt||Date.now(),seenAt:inRoom?Date.now():null,withUid:d.uid};
+   const voiceOk=(d.voice&&typeof d.voice==='string'&&d.voice.startsWith('data:audio/')&&d.voice.length<2500000)?d.voice:null;
+   if(d.kind==='voice'&&!voiceOk)return; // kharab/bahut bada voice note: ack mat bhejo
+   const m={id:d.id,from:d.from||'Dost',fromUid:d.uid,text:d.text||'',photo:(d.photo&&String(d.photo).startsWith('data:image/'))?d.photo:null,voice:voiceOk,voiceDur:Math.min(300,Math.max(0,Number(d.voiceDur)||0)),sentAt:d.sentAt||Date.now(),seenAt:inRoom?Date.now():null,withUid:d.uid};
    messages.push(m);save();render();
    if(inRoom)sendReliable(d.uid,{kind:'seen',uid,id:d.id,seenAt:m.seenAt});
   }
@@ -606,6 +707,7 @@ function handleData(d,c){
   }
  }
  if(d.kind==='delete'){
+  if(voicePlayingId===d.id)stopVoice();
   const m=messages.find(x=>x.id===d.id);
   if(m){messages=messages.filter(x=>x.id!==d.id);vault.unshift({...m,deletedAt:Date.now()});save();render();}
  }
@@ -810,7 +912,7 @@ if(identity){$('name').value=identity.name||'';$('room').value=identity.room||''
 function sendMessage(m){
  if(isBlocked(m.withUid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return false;}
  messages.push(m);seenIds.add(m.id);save();render();
- sendReliable(m.withUid,{kind:m.photo?'photo':'msg',uid,id:m.id,from:m.from,text:m.text,photo:m.photo,sentAt:m.sentAt,version:APP_VERSION});
+ sendReliable(m.withUid,msgPayload(m));
  m.tries=0;armAck(m);
  const c=conns[m.withUid];
  if(!c||!c.open)$('typing').textContent='Dost offline lag raha hai — message ruk kar jayega, app khulte hi pahunch jayega.';
@@ -847,6 +949,118 @@ $('photoInput').onchange=()=>{
  img.addEventListener('load',()=>URL.revokeObjectURL(url));
  img.src=url;
 };
+
+/* ---------- voice note ---------- */
+function stopVoice(){
+ if(voiceAudio){try{voiceAudio.pause();}catch(e){}}
+ voiceAudio=null;voicePlayingId=null;
+ document.querySelectorAll('[data-vbtn]').forEach(b=>b.textContent='▶ Suno');
+}
+window.toggleVoice=id=>{
+ const m=messages.find(x=>x.id===id)||vault.find(x=>x.id===id);
+ if(!m||!m.voice)return;
+ if(voicePlayingId===id&&voiceAudio&&!voiceAudio.paused){stopVoice();return;}
+ stopVoice();
+ voiceAudio=new Audio(m.voice);voicePlayingId=id;
+ document.querySelectorAll('[data-vbtn="'+id+'"]').forEach(b=>b.textContent='❚❚ Roko');
+ voiceAudio.onended=stopVoice;
+ voiceAudio.onerror=()=>{stopVoice();alert('Ye voice note is phone par play nahi ho raha. Phone is awaaz ke format ko support nahi karta hoga.');};
+ voiceAudio.play().catch(()=>{stopVoice();alert('Voice note play nahi hua. Dobara Suno dabao.');});
+};
+let rec=null,recChunks=[],recStream=null,recStart=0,recTimerInt=null,recTarget=null,recMime='',recSend=false;
+function recUi(show){
+ $('recBar').classList.toggle('hidden',!show);
+ $('voiceBtn').textContent=show?'Mic ●':'Mic';
+ if(show)$('recTime').textContent='0:00';
+}
+async function startRecording(){
+ if(rec){stopRecording(true);return;}
+ if(!currentContact){alert('Pehle dost chuno.');return;}
+ if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){
+  alert('Is phone/browser mein voice record support nahi hai.');return;}
+ try{recStream=await navigator.mediaDevices.getUserMedia({audio:true});}
+ catch(e){
+  alert('Mic ki permission nahi mili, voice note record nahi hoga. Phone ki Settings mein Calculator app ko Microphone Allow karo. Browser mein ho to address bar ke paas lock icon se Microphone Allow karo, phir refresh karke try karo.');
+  return;
+ }
+ recMime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
+  .find(t=>{try{return MediaRecorder.isTypeSupported(t);}catch(e){return false;}})||'';
+ try{rec=new MediaRecorder(recStream,recMime?{mimeType:recMime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000});}
+ catch(e){rec=new MediaRecorder(recStream);}
+ recChunks=[];recTarget=currentContact.uid;recSend=false;
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data);};
+ rec.onstop=()=>{
+  clearInterval(recTimerInt);recUi(false);
+  const dur=(Date.now()-recStart)/1000;
+  const blob=new Blob(recChunks,{type:recMime||'audio/webm'});
+  if(recStream)recStream.getTracks().forEach(t=>t.stop());
+  rec=null;recStream=null;
+  if(!recSend)return;
+  if(dur<0.5||!blob.size){alert('Voice note bahut chhota hai. Mic daba kar thoda bol kar bhejo.');return;}
+  const fr=new FileReader();
+  fr.onload=()=>{
+   const dataUrl=String(fr.result||'');
+   if(dataUrl.length>1800000){alert('Voice note bahut lamba hai. Chhota voice note bhejo (2 minute se kam).');return;}
+   sendMessage({id:newMsgId(),from:myName,fromUid:uid,text:'',photo:null,voice:dataUrl,voiceDur:Math.round(dur),sentAt:Date.now(),seenAt:null,delivered:false,withUid:recTarget});
+  };
+  fr.readAsDataURL(blob);
+ };
+ rec.start();recStart=Date.now();recUi(true);
+ recTimerInt=setInterval(()=>{
+  const sec=(Date.now()-recStart)/1000;
+  $('recTime').textContent=fmtDur(sec);
+  if(sec>=120){alert('Voice note 2 minute ka ho gaya, bhej raha hoon.');stopRecording(true);}
+ },250);
+}
+function stopRecording(send){
+ if(!rec)return;
+ recSend=!!send;
+ try{rec.stop();}catch(e){rec=null;recUi(false);}
+}
+$('voiceBtn').onclick=startRecording;
+$('recSend').onclick=()=>stopRecording(true);
+$('recCancel').onclick=()=>stopRecording(false);
+
+/* ---------- Restore PIN ---------- */
+function pinSubmit(){
+ const now=Date.now();
+ if(pinLockUntil>now){$('pinMsg').textContent='Bahut baar galat PIN dala. '+Math.ceil((pinLockUntil-now)/1000)+' second ruk kar try karo.';return;}
+ const pin=$('pinInput').value.trim();
+ if(!/^\d{4,6}$/.test(pin)){$('pinMsg').textContent='PIN 4 se 6 number ka hona chahiye.';return;}
+ const hasPin=!!pinStored();
+ if(!hasPin||pinChanging){
+  if(pinChanging&&!checkPin($('pinOld').value.trim())){
+   $('pinMsg').textContent='Purana PIN galat hai.';return;
+  }
+  if(pin!==$('pinInput2').value.trim()){$('pinMsg').textContent='Dono baar PIN ek jaisa likho.';return;}
+  setPin(pin);pinChanging=false;restoreUnlocked=true;pinFails=0;
+  $('pinInput').value='';$('pinInput2').value='';$('pinOld').value='';$('pinMsg').textContent='';
+  render();return;
+ }
+ if(checkPin(pin)){
+  restoreUnlocked=true;pinFails=0;
+  $('pinInput').value='';$('pinMsg').textContent='';
+  render();
+ }else{
+  pinFails++;
+  $('pinInput').value='';
+  if(pinFails>=5){pinLockUntil=now+30000;pinFails=0;$('pinMsg').textContent='5 baar galat PIN. 30 second ruk kar try karo.';}
+  else $('pinMsg').textContent='PIN galat hai. Dobara try karo.';
+ }
+}
+$('pinBtn').onclick=pinSubmit;
+['pinInput','pinInput2','pinOld'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')pinSubmit();}));
+$('pinChange').onclick=()=>{pinChanging=true;restoreUnlocked=false;$('pinMsg').textContent='';render();};
+$('pinCancel').onclick=()=>{pinChanging=false;restoreUnlocked=true;$('pinMsg').textContent='';render();};
+$('pinForgot').onclick=()=>{
+ if(!confirm('PIN bhool gaye ho to PIN reset ho jayega, lekin privacy ke liye Restore mein rakhi purani delete hui chat hamesha ke liye saaf ho jayegi. Pakka reset karun?'))return;
+ vault=[];restoreUnlocked=false;pinChanging=false;pinFails=0;
+ try{localStorage.removeItem('calc_restore_pin');}catch(e){}
+ save();render();
+ alert('PIN reset ho gaya aur purani delete hui chat saaf ho gayi. Ab naya PIN banao.');
+};
+
 $('blockBtn').onclick=()=>{
  if(!currentContact)return;
  if(isBlocked(currentContact.uid))blocked=blocked.filter(u=>u!==currentContact.uid);
@@ -952,6 +1166,7 @@ async function startCallInner(video){
  if(isBlocked(currentContact.uid)){alert('Ye banda blocked hai. Pehle Unblock karo.');return;}
  if(currentContact.version&&currentContact.version!==APP_VERSION)
   alert('Dost purana version '+currentContact.version+' chala raha hai, tumhara '+APP_VERSION+' hai. Call atak sakti hai — dono par same naya version lagao.');
+ stopRecording(false);
  ensureConn(currentContact);
  try{localStream=await getMedia(video);}catch(e){return;}
  callWithUid=currentContact.uid;callType=video?'Video':'Audio';callState='calling';
@@ -1083,6 +1298,7 @@ $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
 $('updateBtn2').onclick=()=>checkUpdate($('updateBtn2'));
 $('updateBtnD').onclick=()=>checkUpdate($('updateBtnD'));
 window.__calcBack=()=>{
+ if(rec){stopRecording(false);return true;}
  if($('drawer').classList.contains('open')){closeDrawer();return true;}
  if(!$('callBox').classList.contains('hidden')){endCallUI('Call kaat di',true);return true;}
  if(currentView==='room'){showView('chats');return true;}
