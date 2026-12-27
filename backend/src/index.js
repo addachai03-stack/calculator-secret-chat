@@ -2,7 +2,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 const now = () => Math.floor(Date.now() / 1000);
 const id = () => crypto.randomUUID();
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...headers } });
-const fail = (message, status=400) => json({ error: message }, status);
+const fail = (message, status=400, headers={}) => json({ error: message }, status, headers);
 const pair = (a,b) => a < b ? [a,b] : [b,a];
 
 function corsHeaders(request, env) {
@@ -33,7 +33,7 @@ async function firebaseClaims(token, env) {
   const jwk = jwks.keys.find(k => k.kid === header.kid && k.kty === "RSA");
   if (!jwk) throw new Error("Unknown signing key");
   const key = await crypto.subtle.importKey("jwk", jwk, { name:"RSASSA-PKCS1-v1_5", hash:"SHA-256" }, false, ["verify"]);
-  const signature = Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
+  const signature = Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(parts[2].length/4)*4,"=")), c=>c.charCodeAt(0));
   const signed = new TextEncoder().encode(parts[0]+"."+parts[1]);
   if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signed)) throw new Error("Invalid token signature");
   return claims;
@@ -78,22 +78,25 @@ async function member(db,conversation,user) {
 export default {
  async fetch(request, env) {
   const cors=corsHeaders(request,env);
+  const origin=request.headers.get("Origin");
+  if(origin && !cors["access-control-allow-origin"]) return bad("Origin not allowed",403);
+  const bad=(message,status=400)=>fail(message,status,cors);
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:cors});
   const url=new URL(request.url), path=url.pathname.replace(/\/+$/,"")||"/";
   try {
    if(path==="/health" && request.method==="GET") return json({ok:true,service:"calculator-secret-chat-api",time:now()},200,cors);
    const user=await auth(request,env);
-   if(!await rateLimit(env.DB,user.id,120,60)) return fail("Rate limit exceeded",429);
+   if(!await rateLimit(env.DB,user.id,120,60)) return bad("Rate limit exceeded",429);
    if(path==="/v1/me" && request.method==="GET") return json({id:user.id,email:user.email,displayName:user.display_name,avatarUrl:user.avatar_url},200,cors);
    if(path==="/v1/me" && request.method==="PUT") {
     const body=await request.json(), name=String(body.displayName||"").trim();
-    if(name.length<2||name.length>60) return fail("Display name must be 2–60 characters");
+    if(name.length<2||name.length>60) return bad("Display name must be 2–60 characters");
     await env.DB.prepare("UPDATE users SET display_name=?,updated_at=? WHERE id=?").bind(name,now(),user.id).run();
     return json({ok:true},200,cors);
    }
    if(path==="/v1/discovery" && request.method==="PUT") {
     const b=await request.json(), enabled=b.enabled===true;
-    if(enabled && (!Number.isFinite(b.latitude)||!Number.isFinite(b.longitude)||Math.abs(b.latitude)>90||Math.abs(b.longitude)>180)) return fail("Valid location is required to enable Nearby");
+    if(enabled && (!Number.isFinite(b.latitude)||!Number.isFinite(b.longitude)||Math.abs(b.latitude)>90||Math.abs(b.longitude)>180)) return bad("Valid location is required to enable Nearby");
     const radius=Math.max(1,Math.min(50,Number(b.radiusKm)||10)), stamp=now();
     await env.DB.prepare("INSERT INTO discovery_settings(user_id,enabled,latitude,longitude,radius_km,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,latitude=excluded.latitude,longitude=excluded.longitude,radius_km=excluded.radius_km,updated_at=excluded.updated_at").bind(user.id,enabled?1:0,enabled?b.latitude:null,enabled?b.longitude:null,radius,stamp).run();
     return json({ok:true,enabled,radiusKm:radius},200,cors);
@@ -109,15 +112,17 @@ export default {
    }
    if(path==="/v1/friends/requests" && request.method==="POST") {
     const b=await request.json(), target=String(b.userId||"");
-    if(!target||target===user.id) return fail("Invalid recipient");
-    if(!await env.DB.prepare("SELECT 1 FROM users WHERE id=? AND status='active'").bind(target).first()) return fail("User not found",404);
-    if(await isBlockedEither(env.DB,user.id,target)) return fail("Relationship unavailable",403);
+    if(!target||target===user.id) return bad("Invalid recipient");
+    if(!await env.DB.prepare("SELECT 1 FROM users WHERE id=? AND status='active'").bind(target).first()) return bad("User not found",404);
+    if(await isBlockedEither(env.DB,user.id,target)) return bad("Relationship unavailable",403);
     const [lo,hi]=pair(user.id,target);
-    if(await isFriend(env.DB,user.id,target)) return fail("Already friends",409);
-    const pending=await env.DB.prepare("SELECT id,sender_id FROM friend_requests WHERE status='pending' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?))").bind(user.id,target,target,user.id).first();
-    if(pending) return fail("A pending request already exists",409);
+    if(await isFriend(env.DB,user.id,target)) return bad("Already friends",409);
+    const pending=await env.DB.prepare("SELECT id,sender_id,recipient_id,status FROM friend_requests WHERE (sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?) ORDER BY updated_at DESC LIMIT 1").bind(user.id,target,target,user.id).first();
+    if(pending && pending.status==="pending") return bad("A pending request already exists",409);
+    if(pending && pending.sender_id===target) return bad("You already have an incoming request; accept or reject it first",409);
     const rid=id(),stamp=now();
-    await env.DB.prepare("INSERT INTO friend_requests(id,sender_id,recipient_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(rid,user.id,target,stamp,stamp).run();
+    if(pending) await env.DB.prepare("UPDATE friend_requests SET id=?,status='pending',created_at=?,updated_at=? WHERE id=?").bind(rid,stamp,stamp,pending.id).run();
+    else await env.DB.prepare("INSERT INTO friend_requests(id,sender_id,recipient_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(rid,user.id,target,stamp,stamp).run();
     return json({id:rid,status:"pending"},201,cors);
    }
    if(path==="/v1/friends/requests" && request.method==="GET") {
@@ -127,9 +132,9 @@ export default {
    const respond=path.match(/^\/v1\/friends\/requests\/([\w-]+)\/respond$/);
    if(respond && request.method==="POST") {
     const b=await request.json(), status=b.action==="accept"?"accepted":b.action==="reject"?"rejected":null;
-    if(!status) return fail("Action must be accept or reject");
+    if(!status) return bad("Action must be accept or reject");
     const req=await env.DB.prepare("SELECT * FROM friend_requests WHERE id=? AND recipient_id=? AND status='pending'").bind(respond[1],user.id).first();
-    if(!req) return fail("Request not found",404);
+    if(!req) return bad("Request not found",404);
     await env.DB.prepare("UPDATE friend_requests SET status=?,updated_at=? WHERE id=?").bind(status,now(),req.id).run();
     if(status==="accepted"){const [lo,hi]=pair(user.id,req.sender_id);await env.DB.prepare("INSERT OR IGNORE INTO friendships(user_low,user_high,created_at) VALUES(?,?,?)").bind(lo,hi,now()).run();}
     return json({ok:true,status},200,cors);
@@ -142,7 +147,7 @@ export default {
    }
    const block=path.match(/^\/v1\/blocks\/([\w-]+)$/);
    if(block && request.method==="POST") {
-    const target=block[1]; if(target===user.id)return fail("Cannot block yourself");
+    const target=block[1]; if(target===user.id)return bad("Cannot block yourself");
     await env.DB.prepare("INSERT OR IGNORE INTO blocks(blocker_id,blocked_id,created_at) VALUES(?,?,?)").bind(user.id,target,now()).run();
     const [lo,hi]=pair(user.id,target);
     await env.DB.prepare("DELETE FROM friendships WHERE user_low=? AND user_high=?").bind(lo,hi).run();
@@ -157,7 +162,7 @@ export default {
    }
    if(path==="/v1/conversations/direct" && request.method==="POST") {
     const b=await request.json(), target=String(b.userId||"");
-    if(!target||!await isFriend(env.DB,user.id,target)||await isBlockedEither(env.DB,user.id,target))return fail("You must be friends to start a chat",403);
+    if(!target||!await isFriend(env.DB,user.id,target)||await isBlockedEither(env.DB,user.id,target))return bad("You must be friends to start a chat",403);
     const existing=await env.DB.prepare("SELECT c.id FROM conversations c JOIN conversation_members a ON a.conversation_id=c.id AND a.user_id=? JOIN conversation_members z ON z.conversation_id=c.id AND z.user_id=? WHERE c.kind='direct' LIMIT 1").bind(user.id,target).first();
     if(existing)return json({id:existing.id},200,cors);
     const cid=id(),stamp=now();
@@ -165,40 +170,51 @@ export default {
     await env.DB.batch([env.DB.prepare("INSERT INTO conversation_members(conversation_id,user_id,joined_at) VALUES(?,?,?)").bind(cid,user.id,stamp),env.DB.prepare("INSERT INTO conversation_members(conversation_id,user_id,joined_at) VALUES(?,?,?)").bind(cid,target,stamp)]);
     return json({id:cid},201,cors);
    }
+   if(path==="/v1/conversations" && request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT c.id,c.updated_at,cm.archived_at,(SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) last_message_at FROM conversations c JOIN conversation_members cm ON cm.conversation_id=c.id WHERE cm.user_id=? ORDER BY c.updated_at DESC LIMIT 100").bind(user.id).all();
+    return json({conversations:rows.results},200,cors);
+   }
+   const archive=path.match(/^\/v1\/conversations\/([\w-]+)\/archive$/);
+   if(archive && request.method==="PATCH") {
+    if(!await member(env.DB,archive[1],user.id)) return bad("Conversation not found",404);
+    const b=await request.json();
+    await env.DB.prepare("UPDATE conversation_members SET archived_at=? WHERE conversation_id=? AND user_id=?").bind(b.archived===true?now():null,archive[1],user.id).run();
+    return json({ok:true,archived:b.archived===true},200,cors);
+   }
    const msgs=path.match(/^\/v1\/conversations\/([\w-]+)\/messages$/);
    if(msgs && request.method==="GET") {
-    if(!await member(env.DB,msgs[1],user.id))return fail("Conversation not found",404);
+    if(!await member(env.DB,msgs[1],user.id))return bad("Conversation not found",404);
     const before=Number(url.searchParams.get("before"))||now()+1;
-    const rows=await env.DB.prepare("SELECT id,sender_id,ciphertext,nonce,key_version,created_at,expires_at FROM messages WHERE conversation_id=? AND created_at<? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY created_at DESC LIMIT 50").bind(msgs[1],before,now()).all();
+    const rows=await env.DB.prepare("SELECT m.id,m.sender_id,m.ciphertext,m.nonce,m.key_version,m.created_at,m.expires_at,(SELECT MAX(r.seen_at) FROM message_receipts r WHERE r.message_id=m.id AND r.user_id<>?) peer_seen_at FROM messages m WHERE m.conversation_id=? AND m.created_at<? AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>?) ORDER BY m.created_at DESC LIMIT 50").bind(user.id,msgs[1],before,now()).all();
     return json({messages:rows.results.reverse()},200,cors);
    }
    if(path==="/v1/messages" && request.method==="POST") {
     const b=await request.json(), cid=String(b.conversationId||""), cipher=String(b.ciphertext||""), nonce=String(b.nonce||"");
-    if(!await member(env.DB,cid,user.id))return fail("Conversation not found",404);
-    if(cipher.length<8||cipher.length>20000||nonce.length<8||nonce.length>256)return fail("Invalid encrypted message");
+    if(!await member(env.DB,cid,user.id))return bad("Conversation not found",404);
+    if(cipher.length<8||cipher.length>20000||nonce.length<8||nonce.length>256)return bad("Invalid encrypted message");
     const blocked=await env.DB.prepare("SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id=? AND cm.user_id<>?").bind(cid,user.id).all();
-    for(const m of blocked.results)if(await isBlockedEither(env.DB,user.id,m.user_id))return fail("Messaging unavailable",403);
-    const mid=id(),stamp=now(),expiry=b.disappearAfterSeen===true?null:(Number.isInteger(b.ttlSeconds)?stamp+Math.max(60,Math.min(2592000,b.ttlSeconds)):null);
+    for(const m of blocked.results)if(await isBlockedEither(env.DB,user.id,m.user_id))return bad("Messaging unavailable",403);
+    const mid=id(),stamp=now(),expiry=Number.isInteger(b.ttlSeconds)?stamp+Math.max(60,Math.min(2592000,b.ttlSeconds)):null;
     await env.DB.prepare("INSERT INTO messages(id,conversation_id,sender_id,ciphertext,nonce,key_version,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").bind(mid,cid,user.id,cipher,nonce,Number(b.keyVersion)||1,stamp,expiry).run();
     return json({id:mid,createdAt:stamp},201,cors);
    }
    const receipt=path.match(/^\/v1\/messages\/([\w-]+)\/(delivered|seen)$/);
    if(receipt && request.method==="POST") {
     const m=await env.DB.prepare("SELECT conversation_id FROM messages WHERE id=?").bind(receipt[1]).first();
-    if(!m||!await member(env.DB,m.conversation_id,user.id))return fail("Message not found",404);
+    if(!m||!await member(env.DB,m.conversation_id,user.id))return bad("Message not found",404);
     const col=receipt[2]==="seen"?"seen_at":"delivered_at";
     await env.DB.prepare(`INSERT INTO message_receipts(message_id,user_id,${col}) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET ${col}=excluded.${col}`).bind(receipt[1],user.id,now()).run();
     return json({ok:true},200,cors);
    }
    if(path==="/v1/devices" && request.method==="POST") {
     const b=await request.json(),token=String(b.pushToken||""),platform=String(b.platform||"");
-    if(!token||token.length>4096||!["android","ios","web"].includes(platform))return fail("Invalid device registration");
+    if(!token||token.length>4096||!["android","ios","web"].includes(platform))return bad("Invalid device registration");
     await env.DB.prepare("INSERT INTO devices(id,user_id,platform,push_token,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,push_token) DO UPDATE SET platform=excluded.platform,updated_at=excluded.updated_at").bind(id(),user.id,platform,token,now()).run();
     return json({ok:true},201,cors);
    }
    if(path==="/v1/calls" && request.method==="POST") {
     const b=await request.json(),cid=String(b.conversationId||""),type=b.type==="video"?"video":b.type==="audio"?"audio":null;
-    if(!type||!await member(env.DB,cid,user.id))return fail("Invalid call request");
+    if(!type||!await member(env.DB,cid,user.id))return bad("Invalid call request");
     const callId=id(),stamp=now();
     await env.DB.prepare("INSERT INTO calls(id,conversation_id,caller_id,call_type,status,created_at,updated_at) VALUES(?,?,?,?,'ringing',?,?)").bind(callId,cid,user.id,type,stamp,stamp).run();
     return json({id:callId,status:"ringing"},201,cors);
@@ -207,11 +223,11 @@ export default {
    if(call && request.method==="PATCH") {
     const b=await request.json(),status=["accepted","rejected","missed","ended","failed"].includes(b.status)?b.status:null;
     const row=await env.DB.prepare("SELECT * FROM calls WHERE id=?").bind(call[1]).first();
-    if(!row||!await member(env.DB,row.conversation_id,user.id))return fail("Call not found",404);
+    if(!row||!await member(env.DB,row.conversation_id,user.id))return bad("Call not found",404);
     await env.DB.prepare("UPDATE calls SET status=?,updated_at=? WHERE id=?").bind(status||"failed",now(),row.id).run();
     return json({ok:true,status:status||"failed"},200,cors);
    }
-   return fail("Route not found",404);
+   return bad("Route not found",404);
   } catch(e) {
    const msg=String(e?.message||e);
    const status=/Sign in|token|Firebase Auth|Account unavailable/.test(msg)?401:500;
