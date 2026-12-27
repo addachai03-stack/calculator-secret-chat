@@ -32,7 +32,7 @@ Authenticated routes require `Authorization: Bearer <Firebase ID token>`. Messag
 
 ## Important limitations
 - No Firebase project is connected yet; no real login or push delivery is active.
-- Push token registration is stored, but FCM sending is not implemented until server credentials and delivery policy are configured.
+- FCM data-push sending is implemented as a best-effort Worker hook, but it remains inactive until server secrets and authenticated device-token registration are configured.
 - Call records are signaling metadata only; WebRTC media, Android Telecom/CallStyle notifications and full-screen intents are not implemented here.
 - The web/PWA cannot guarantee incoming messages or calls after force-stop. Android native FCM and call integration remains required.
 - Disappearing-after-seen message deletion/restore policy is not implemented in this initial API migration.
