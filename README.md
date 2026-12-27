@@ -1,6 +1,6 @@
-# Calculator — Chat + Call (version 4.0)
+# Calculator — Chat + Call (version 4.1)
 
-Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 4.0).
+Black and white colour wali chat + call app. Naam Calculator hai. Android APK bhi hai (`Calculator.apk`, package `com.jomy.calculator`, version 4.1).
 
 ## 3.2 mein naya (Admin Panel config app par lagegi)
 
@@ -125,3 +125,9 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Dikkat ye thi: Update dabane par sirf ek koshish hoti thi aur app 6 second mein haar maan leti thi, jabki Java bridge ko connect+read ke 8+8 second milte hain — dheeme net par jawab aane se pehle check fail ho jata tha aur naya version dikhta hi nahi tha. Upar se GitHub CDN kabhi purani cached `version.json` de deta hai.
 - Ab Update check 15 second tak rukta hai, 3 baar koshish karta hai, har baar alag cache-bust lagata hai, aur dusra raasta (`refs/heads/main` wala URL) bhi saath padhta hai — dono mein se jo bada version mile wahi sach mana jata hai.
 - "Sabse naya hai" wale message mein server par mila version bhi dikhta hai, taaki purani cached file mile to turant pata chale.
+
+## v4.1 — panel ke saare controls app par
+- Dikkat ye thi: panel ke bahut se controls (jaise Chat search) app tak jaane wali config mein the hi nahi, aur panel copy ki config mein jo key nahi hoti thi us par panel ka default GitHub wali asli setting ko daba deta tha — isliye setting badalne par app par kuch badalta hi nahi tha.
+- Ab `config.json` mein panel ki saari keys hain (48 keys: panel ke raw naam + config naam dono), aur app har key samajhti hai. Dono raaston ki setting milate waqt sirf wahi field panel copy se aati hai jiski key wahan sach mein hai; baaki GitHub config se aati hai. Rok wali setting (Maintenance/App Band/Force Update) kisi ek mein bhi ON ho to lagegi.
+- Naye controls jo sach mein lagte hain: Chat search band ho to search box gayab; call ring `call_timeout` second tak; `photo_max_mb` se badi photo roki jati hai; ring/master/message volume aur message vibration; speaker default (APK mein Android speaker sach mein badalta hai); video quality (low/medium/high camera size); background jate hi secret-code lock; chat backup band ho to chat phone mein save nahi hoti aur purana backup saaf ho jata hai, chalu ho to Settings se backup file download bhi hoti hai; beta mode mein upar Beta nishan; auto-delete chalu ho to seen message utni der baad Restore mein chala jata hai (band = kabhi khud delete nahi); screenshot rokna APK mein Android FLAG_SECURE se sach mein rukta hai (browser copy mein screenshot rokna mumkin nahi, sirf text select band hota hai); announcement_on band ho to banner nahi dikhta.
+- Sach: panel copy ki `getPublicConfig` config mein ab bhi kuch hi keys aati hain, isliye naye controls GitHub `config.json` se aate hain — sync agent ko saari keys bhejni hongi, warna woh controls phir nahi lagenge. Panel ke jo controls in keys mein hain hi nahi (Dost Registry, activity log jaise panel-only record) unka app par asar nahi hota, kyunki woh app ki setting hain hi nahi.
