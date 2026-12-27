@@ -1132,10 +1132,10 @@ async function connectBackend(){
   $('accountSignOut').classList.toggle('hidden',!user);
   if(!user){backendMe=null;setAccountStatus('Sign in nahi hai. Local mode chalu hai.');return;}
   setAccountStatus('Account connected: '+(user.email||'verified user')+' — profile sync ho raha hai...');
-  try{await syncBackendProfile();await syncBackendFriends();setAccountStatus('Cloud account connected: '+(user.email||'')+'. Nearby aur requests ready.');}
+  try{await syncBackendProfile();await syncBackendFriends();await syncDiscoveryStatus();setAccountStatus('Cloud account connected: '+(user.email||'')+'. Nearby aur requests ready.');}
   catch(e){setAccountStatus('Account signed in, backend sync failed: '+e.message);}
  });
- if(backendAuth.currentUser){backendUser=backendAuth.currentUser;await syncBackendProfile();await syncBackendFriends();}
+ if(backendAuth.currentUser){backendUser=backendAuth.currentUser;await syncBackendProfile();await syncBackendFriends();await syncDiscoveryStatus();}
  return true;
 }
 async function syncBackendProfile(){
@@ -1181,11 +1181,28 @@ async function refreshBackendNearby(){
  nearbyPeople=nearbyPeople.filter(p=>p.source!=='server'||found.some(x=>x.peerId===p.peerId));
  return true;
 }
+async function syncDiscoveryStatus(){
+ if(!backendReady())return;
+ const state=await backendCall('/v1/discovery');
+ localStorage.setItem('calc_discovery_on',state.enabled?'1':'0');
+ $('enableDiscovery').textContent=state.enabled?'Nearby discovery OFF karo':'Nearby discovery ON karo';
+ $('discoveryStatus').textContent=state.enabled?'Nearby ON hai. Approximate distance band hi dusre users ko dikhega; exact coordinates nahi.':'Nearby OFF hai. Tumhari location discovery mein use nahi hogi.';
+}
 async function enableServerDiscovery(){
  if(!backendReady())throw new Error('Pehle account sign in karo.');
+ const enabled=localStorage.getItem('calc_discovery_on')==='1';
+ if(enabled){
+  await backendCall('/v1/discovery',{method:'PUT',body:JSON.stringify({enabled:false})});
+  localStorage.setItem('calc_discovery_on','0');
+  $('enableDiscovery').textContent='Nearby discovery ON karo';
+  $('discoveryStatus').textContent='Nearby OFF hai. Tumhari location discovery mein use nahi hogi.';
+  return;
+ }
  if(!navigator.geolocation)throw new Error('Is browser mein location support nahi hai.');
  const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:15000,maximumAge:300000}));
  await backendCall('/v1/discovery',{method:'PUT',body:JSON.stringify({enabled:true,latitude:pos.coords.latitude,longitude:pos.coords.longitude,radiusKm:10})});
+ localStorage.setItem('calc_discovery_on','1');
+ $('enableDiscovery').textContent='Nearby discovery OFF karo';
  $('discoveryStatus').textContent='Nearby ON hai. Approximate distance band hi dusre users ko dikhega; exact coordinates nahi.';
 }
 function initBackendSettings(){
