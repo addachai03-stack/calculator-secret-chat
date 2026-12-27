@@ -87,11 +87,13 @@ export default {
    if(path==="/health" && request.method==="GET") return json({ok:true,service:"calculator-secret-chat-api",time:now()},200,cors);
    const user=await auth(request,env);
    if(!await rateLimit(env.DB,user.id,120,60)) return bad("Rate limit exceeded",429);
-   if(path==="/v1/me" && request.method==="GET") return json({id:user.id,email:user.email,displayName:user.display_name,avatarUrl:user.avatar_url},200,cors);
+   if(path==="/v1/me" && request.method==="GET") return json({id:user.id,email:user.email,displayName:user.display_name,avatarUrl:user.avatar_url,peerId:user.peer_id},200,cors);
    if(path==="/v1/me" && request.method==="PUT") {
-    const body=await request.json(), name=String(body.displayName||"").trim();
+    const body=await request.json(), name=String(body.displayName||user.display_name).trim();
+    const peerId=body.peerId===undefined?user.peer_id:String(body.peerId||"");
     if(name.length<2||name.length>60) return bad("Display name must be 2–60 characters");
-    await env.DB.prepare("UPDATE users SET display_name=?,updated_at=? WHERE id=?").bind(name,now(),user.id).run();
+    if(peerId && !/^calculator-u-[A-Za-z0-9_-]{1,64}$/.test(peerId)) return bad("Invalid peer ID");
+    await env.DB.prepare("UPDATE users SET display_name=?,peer_id=?,updated_at=? WHERE id=?").bind(name,peerId||null,now(),user.id).run();
     return json({ok:true},200,cors);
    }
    if(path==="/v1/discovery" && request.method==="PUT") {
@@ -106,9 +108,9 @@ export default {
     const me=await env.DB.prepare("SELECT latitude,longitude,radius_km FROM discovery_settings WHERE user_id=? AND enabled=1").bind(user.id).first();
     if(!me) return json({users:[],notice:"Enable Nearby and location sharing first."},200,cors);
     radius=Math.min(radius,me.radius_km);
-    const rows=await env.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,d.latitude,d.longitude FROM discovery_settings d JOIN users u ON u.id=d.user_id WHERE d.enabled=1 AND d.user_id<>? AND u.status='active' AND d.latitude BETWEEN ? AND ? AND d.longitude BETWEEN ? AND ? LIMIT 200").bind(user.id,me.latitude-radius/110,me.latitude+radius/110,me.longitude-radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180))),me.longitude+radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180)))).all();
+    const rows=await env.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.peer_id,d.latitude,d.longitude FROM discovery_settings d JOIN users u ON u.id=d.user_id WHERE d.enabled=1 AND d.user_id<>? AND u.status='active' AND d.latitude BETWEEN ? AND ? AND d.longitude BETWEEN ? AND ? LIMIT 200").bind(user.id,me.latitude-radius/110,me.latitude+radius/110,me.longitude-radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180))),me.longitude+radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180)))).all();
     const users=[];
-    for(const r of rows.results){if(await isBlockedEither(env.DB,user.id,r.id)) continue; const dist=distanceKm(me.latitude,me.longitude,r.latitude,r.longitude); if(dist<=radius) users.push({id:r.id,displayName:r.display_name,avatarUrl:r.avatar_url,distanceBand:dist<1?"Within 1 km":dist<5?"1–5 km":dist<10?"5–10 km":"Nearby"});}
+    for(const r of rows.results){if(await isBlockedEither(env.DB,user.id,r.id)) continue; const dist=distanceKm(me.latitude,me.longitude,r.latitude,r.longitude); if(dist<=radius) if(r.peer_id) users.push({id:r.id,peerId:r.peer_id,displayName:r.display_name,avatarUrl:r.avatar_url,distanceBand:dist<1?"Within 1 km":dist<5?"1–5 km":dist<10?"5–10 km":"Nearby"});}
     return json({users},200,cors);
    }
    if(path==="/v1/friends/requests" && request.method==="POST") {
@@ -126,7 +128,7 @@ export default {
     return json({id:rid,status:"pending"},201,cors);
    }
    if(path==="/v1/friends/requests" && request.method==="GET") {
-    const rows=await env.DB.prepare("SELECT r.id,r.sender_id,r.recipient_id,r.status,r.created_at,s.display_name sender_name,t.display_name recipient_name FROM friend_requests r JOIN users s ON s.id=r.sender_id JOIN users t ON t.id=r.recipient_id WHERE r.status='pending' AND (r.sender_id=? OR r.recipient_id=?) ORDER BY r.created_at DESC LIMIT 100").bind(user.id,user.id).all();
+    const rows=await env.DB.prepare("SELECT r.id,r.sender_id,r.recipient_id,r.status,r.created_at,s.display_name sender_name,s.peer_id sender_peer_id,t.display_name recipient_name,t.peer_id recipient_peer_id FROM friend_requests r JOIN users s ON s.id=r.sender_id JOIN users t ON t.id=r.recipient_id WHERE r.status='pending' AND (r.sender_id=? OR r.recipient_id=?) ORDER BY r.created_at DESC LIMIT 100").bind(user.id,user.id).all();
     return json({requests:rows.results},200,cors);
    }
    const respond=path.match(/^\/v1\/friends\/requests\/([\w-]+)\/respond$/);
