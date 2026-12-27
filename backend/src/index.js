@@ -159,7 +159,7 @@ export default {
     await env.DB.prepare("DELETE FROM blocks WHERE blocker_id=? AND blocked_id=?").bind(user.id,block[1]).run();return json({ok:true},200,cors);
    }
    if(path==="/v1/friends" && request.method==="GET") {
-    const rows=await env.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,f.created_at FROM friendships f JOIN users u ON u.id=CASE WHEN f.user_low=? THEN f.user_high ELSE f.user_low END WHERE f.user_low=? OR f.user_high=? ORDER BY f.created_at DESC").bind(user.id,user.id,user.id).all();
+    const rows=await env.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.peer_id,f.created_at FROM friendships f JOIN users u ON u.id=CASE WHEN f.user_low=? THEN f.user_high ELSE f.user_low END WHERE f.user_low=? OR f.user_high=? ORDER BY f.created_at DESC").bind(user.id,user.id,user.id).all();
     return json({friends:rows.results},200,cors);
    }
    if(path==="/v1/conversations/direct" && request.method==="POST") {
