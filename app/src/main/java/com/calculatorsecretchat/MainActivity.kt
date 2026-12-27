@@ -1,167 +1,176 @@
 package com.calculatorsecretchat
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-private val Ink = Color(0xFF080808)
-private val Panel = Color(0xFF171717)
-private val White = Color(0xFFF5F5F5)
-private val Muted = Color(0xFF9A9A9A)
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    private lateinit var webView: WebView
+    private lateinit var assetLoader: WebViewAssetLoader
+    private val io = Executors.newFixedThreadPool(3)
+    private var pendingPermission: PermissionRequest? = null
+    private var pendingResources: Array<String> = emptyArray()
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val request = pendingPermission
+        val granted = pendingResources.filter { resource ->
+            when (resource) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
+                    result[Manifest.permission.RECORD_AUDIO] == true ||
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
+                    result[Manifest.permission.CAMERA] == true ||
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                else -> false
+            }
+        }.toTypedArray()
+        if (request != null && granted.isNotEmpty()) request.grant(granted) else request?.deny()
+        pendingPermission = null
+        pendingResources = emptyArray()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-                    CalculatorGate()
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            addJavascriptInterface(AndroidNet(), "AndroidNet")
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    assetLoader.shouldInterceptRequest(request.url)
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    return request.url.host != "appassets.androidplatform.net"
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CalculatorGate() {
-    var display by remember { mutableStateOf("0") }
-    var pin by remember { mutableStateOf("") }
-    var showPin by remember { mutableStateOf(false) }
-    var unlocked by remember { mutableStateOf(false) }
-    var pinSetup by remember { mutableStateOf(false) }
-    var storedPin by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf("Calculator") }
-
-    if (unlocked) {
-        PrivateHome(onLock = { unlocked = false; pin = ""; notice = "Calculator" })
-        return
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(Ink).padding(horizontal = 22.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column {
-            Text("CALCULATOR", color = Muted, fontSize = 12.sp, letterSpacing = 3.sp)
-            Spacer(Modifier.height(36.dp))
-            Text(display, color = White, fontSize = 48.sp, fontWeight = FontWeight.Light,
-                textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Text(notice, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val keys = listOf(
-                listOf("AC", "±", "%", "÷"),
-                listOf("7", "8", "9", "×"),
-                listOf("4", "5", "6", "−"),
-                listOf("1", "2", "3", "+"),
-                listOf("⌫", "0", ".", "=")
-            )
-            keys.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { key ->
-                        Box(
-                            modifier = Modifier.weight(1f).height(66.dp)
-                                .background(if (key in listOf("÷", "×", "−", "+", "=")) Color(0xFF3A3A3A) else Panel, RoundedCornerShape(18.dp))
-                                .clickable {
-                                    when (key) {
-                                        "AC" -> display = "0"
-                                        "⌫" -> display = display.dropLast(1).ifEmpty { "0" }
-                                        "=" -> {
-                                            if (display == "2580") {
-                                                showPin = true
-                                                notice = "Private access"
-                                            } else notice = "Calculator mode"
-                                        }
-                                        else -> display = if (display == "0") key else display + key
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(key, color = White, fontSize = 23.sp, fontWeight = FontWeight.Medium)
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        val wanted = request.resources.filter {
+                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                        }
+                        if (wanted.isEmpty()) { request.deny(); return@runOnUiThread }
+                        val missing = mutableListOf<String>()
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted &&
+                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                        ) missing += Manifest.permission.RECORD_AUDIO
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in wanted &&
+                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                        ) missing += Manifest.permission.CAMERA
+                        if (missing.isEmpty()) request.grant(wanted.toTypedArray())
+                        else {
+                            pendingPermission?.deny()
+                            pendingPermission = request
+                            pendingResources = wanted.toTypedArray()
+                            permissionLauncher.launch(missing.toTypedArray())
                         }
                     }
                 }
+                override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                    if (pendingPermission == request) {
+                        pendingPermission = null
+                        pendingResources = emptyArray()
+                    }
+                }
             }
-            Text(
-                "Private space is protected separately. Set your own PIN on first setup.",
-                color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            )
+        }
+        setContentView(webView)
+        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+    }
+
+    inner class AndroidNet {
+        private val allowedGet = setOf(
+            "https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json",
+            "https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json"
+        )
+        private val allowedPost = setOf(
+            "https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions"
+        )
+
+        @JavascriptInterface fun fetchText(url: String, id: String) {
+            if (url !in allowedGet) { callback(id, false, ""); return }
+            io.execute { request(url, "GET", null, id) }
+        }
+
+        @JavascriptInterface fun postText(url: String, body: String, id: String) {
+            if (url !in allowedPost || body.length > 65536) { callback(id, false, ""); return }
+            io.execute { request(url, "POST", body, id) }
+        }
+
+        private fun request(url: String, method: String, body: String?, id: String) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    instanceFollowRedirects = false
+                    setRequestProperty("Accept", "application/json")
+                    if (method == "POST") {
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        outputStream.use { it.write((body ?: "").toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText().take(262144) } ?: ""
+                callback(id, status in 200..299, text)
+            } catch (_: Exception) {
+                callback(id, false, "")
+            } finally {
+                connection?.disconnect()
+            }
+        }
+
+        private fun callback(id: String, ok: Boolean, text: String) {
+            runOnUiThread {
+                val script = "window.__calcNet && window.__calcNet(" +
+                    JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text) + ");"
+                webView.evaluateJavascript(script, null)
+            }
         }
     }
 
-    if (showPin) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showPin = false; pin = "" }) {
-            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(22.dp)) {
-                Text(if (storedPin == null) "Create private PIN" else "Enter private PIN", color = White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Text("This starter currently keeps the PIN flow in memory only. Secure persistent PIN storage is not implemented yet.", color = Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(18.dp))
-                BasicTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = White, fontSize = 22.sp, textAlign = TextAlign.Center),
-                    modifier = Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(12.dp)).padding(16.dp)
-                )
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    if (storedPin == null) "Save PIN for this session" else "Unlock",
-                    color = Ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().background(White, RoundedCornerShape(12.dp)).clickable {
-                        if (pin.length >= 4) {
-                            if (storedPin == null) { storedPin = pin; pinSetup = true; notice = "PIN created for this session"; showPin = false; pin = "" }
-                            else if (pin == storedPin) { unlocked = true; showPin = false; pin = "" }
-                            else notice = "Incorrect PIN"
-                        } else notice = "PIN must be 4–6 digits"
-                    }.padding(14.dp)
-                )
-            }
-        }
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
+        else super.onBackPressed()
     }
-}
 
-@Composable
-private fun PrivateHome(onLock: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(Ink).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("PRIVATE SPACE", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Text("LOCK", color = Muted, modifier = Modifier.clickable { onLock() }.padding(10.dp))
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.removeJavascriptInterface("AndroidNet")
+            webView.destroy()
         }
-        Text("Your private space", color = Muted, fontSize = 13.sp)
-        listOf("Messages", "Photos & videos", "Voice messages", "Audio calls", "Video calls", "Restore Center").forEach {
-            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(it, color = White, fontSize = 16.sp)
-                Spacer(Modifier.weight(1f))
-                Text("NOT CONNECTED", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-            }
-        }
-        Text("Starter UI only — messaging, encryption, sync, and calling services still need implementation.", color = Muted, fontSize = 12.sp)
+        io.shutdownNow()
+        super.onDestroy()
     }
 }
