@@ -12,6 +12,8 @@ on:
     branches: [ "main" ]
     paths:
       - "backend/**"
+      - "index.html"
+      - "app/**"
       - ".github/workflows/backend-validation.yml"
   workflow_dispatch:
 
