@@ -1155,6 +1155,7 @@ async function syncBackendFriends(){
 }
 async function refreshBackendNearby(){
  if(!backendReady())return false;
+ await syncBackendProfile();
  const [near,req]=await Promise.all([backendCall('/v1/nearby?radiusKm=10'),backendCall('/v1/friends/requests')]);
  await syncBackendFriends();
  const incoming=(req.requests||[]).filter(r=>r.recipient_id===backendMe?.id&&r.sender_peer_id);
