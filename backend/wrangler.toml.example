@@ -1,0 +1,13 @@
+name = "calculator-secret-chat-api"
+main = "src/index.js"
+compatibility_date = "2026-12-27"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "calculator-secret-chat"
+database_id = "SET_AFTER_DATABASE_CREATION"
+migrations_dir = "migrations"
+
+[vars]
+FIREBASE_PROJECT_ID = "SET_FIREBASE_PROJECT_ID"
+ALLOWED_ORIGINS = "https://YOUR-APP-DOMAIN"
