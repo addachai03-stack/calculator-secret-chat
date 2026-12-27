@@ -14,6 +14,12 @@ This work is being developed on `feature/whatsapp-upgrades`; the existing `main`
 - Added CI validation for Worker JavaScript syntax and D1 migration SQL; the first backend validation run passed.
 - Added a Worker configuration example and setup notes. No Cloudflare Worker or D1 database has been created or deployed for this app.
 
+## Client and Android integration added in this branch
+- Muse web settings now include Firebase Web App configuration, email/password sign-in/create-account, Worker API URL, and an explicit opt-in Nearby location-sharing control.
+- After sign-in, the client bootstraps the account profile, publishes its stable PeerJS endpoint, reads cloud friend list, loads opt-in Nearby users, and routes friend requests/accept/reject through the API. The existing PeerJS local-lobby path remains as a fallback.
+- Android now includes Firebase Messaging dependency, a push service scaffold, message notification handling, incoming-call notification actions, and a lock-screen incoming-call UI scaffold.
+- The Android app requests notification permission on Android 13+.
+
 ## Required backend work before claiming production functionality
 The current Muse app uses PeerJS for live peer connections and browser `localStorage` for contacts/messages. That cannot provide a reliable installed-user directory, durable offline message queue, multi-device sync, or background delivery.
 
