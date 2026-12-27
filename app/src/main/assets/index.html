@@ -72,6 +72,20 @@ header b{flex:1}
 .pinbox{max-width:380px;margin:14px auto}
 #lockScreen{position:fixed;inset:0;background:#fff;color:#000;z-index:80;padding:18px 14px;overflow:auto}
 #lockScreen .card{max-width:400px;margin:8vh auto}
+#lockScreen{display:flex;align-items:center;justify-content:center;background:#f4f4f4;padding:20px}
+.calc-shell{width:min(100%,390px);background:#111;color:#fff;border-radius:28px;padding:22px 18px 16px;box-shadow:0 16px 48px rgba(0,0,0,.22)}
+.calc-top{display:flex;justify-content:space-between;align-items:center;color:#aaa;font-size:11px;font-weight:800;letter-spacing:2px}
+.calc-display{height:112px;display:flex;align-items:flex-end;justify-content:flex-end;overflow:hidden;white-space:nowrap;padding:12px 4px;font-size:48px;font-weight:300;letter-spacing:1px;color:#fff}
+.calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.calc-key{height:66px;border:0;border-radius:50%;background:#333;color:#fff;font-size:25px;font-weight:500;padding:0}
+.calc-key:active{filter:brightness(1.35)}
+.calc-key.calc-fn{background:#a5a5a5;color:#111}
+.calc-key.calc-op{background:#e0a12b;color:#111}
+.calc-key.calc-equals{background:#e0a12b;color:#111;grid-row:span 2;height:142px;border-radius:34px}
+.calc-key.calc-zero{grid-column:span 2;border-radius:36px;text-align:left;padding-left:28px}
+.calc-foot{text-align:center;color:#777;font-size:11px;letter-spacing:2px;margin:15px 0 0}
+@media(max-height:650px){.calc-shell{padding:14px}.calc-display{height:76px;font-size:40px}.calc-key{height:54px}.calc-key.calc-equals{height:118px}}
+
 #lockScreen input{text-align:center;font-size:22px;letter-spacing:4px}
 .soundlist{max-height:360px;overflow:auto;border:2px solid #000;border-radius:12px}
 .soundrow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #000}
@@ -126,18 +140,17 @@ header b{flex:1}
 <div id="adminBanner" class="hidden"></div>
 
 <div id="lockScreen">
-<div class="card">
-<h2 style="margin:4px 0">Calculator</h2>
-<h3 id="lockTitle" style="margin:4px 0">Secret code daalo</h3>
-<p class="small" id="lockHint"></p>
-<label id="lockLabel">Secret code</label>
-<input id="lockInput" type="password" maxlength="12" autocomplete="off" placeholder="••••">
-<div id="lockConfirmWrap" class="hidden"><label>Secret code dobara likho</label><input id="lockInput2" type="password" maxlength="12" autocomplete="off" placeholder="••••"></div>
-<p class="small" id="lockMsg" style="font-weight:700"></p>
-<button id="lockBtn" style="width:100%">Chat kholo</button>
-<button id="lockForgot" class="white hidden" style="width:100%;margin-top:8px">Secret code bhool gaye?</button>
-<p class="small">Secret code sirf is phone mein hash bana kar rakha jata hai, asli code kahin save nahi hota. Code bhool jao to reset ka raasta hai, lekin privacy ke liye reset par is phone ki saari chat, dost list aur Restore data hamesha ke liye saaf ho jayega, phir naya code banana padega.</p>
-</div>
+<div class="calc-shell">
+<div class="calc-top"><span class="calc-brand">CALCULATOR</span><span class="calc-status">STANDARD</span></div>
+<div id="calcDisplay" class="calc-display" aria-live="polite">0</div>
+<div class="calc-grid">
+<button type="button" class="calc-key calc-fn" data-calc="clear">AC</button><button type="button" class="calc-key calc-fn" data-calc="back">⌫</button><button type="button" class="calc-key calc-op" data-calc="/">÷</button><button type="button" class="calc-key calc-op" data-calc="*">×</button>
+<button type="button" class="calc-key" data-calc="7">7</button><button type="button" class="calc-key" data-calc="8">8</button><button type="button" class="calc-key" data-calc="9">9</button><button type="button" class="calc-key calc-op" data-calc="-">−</button>
+<button type="button" class="calc-key" data-calc="4">4</button><button type="button" class="calc-key" data-calc="5">5</button><button type="button" class="calc-key" data-calc="6">6</button><button type="button" class="calc-key calc-op" data-calc="+">+</button>
+<button type="button" class="calc-key" data-calc="1">1</button><button type="button" class="calc-key" data-calc="2">2</button><button type="button" class="calc-key" data-calc="3">3</button><button type="button" class="calc-key calc-equals" data-calc="=">=</button>
+<button type="button" class="calc-key calc-zero" data-calc="0">0</button><button type="button" class="calc-key" data-calc=".">.</button>
+</div><p class="calc-foot">Calculator</p></div>
+<div class="hidden" aria-hidden="true"><h2 id="lockTitle">Calculator</h2><p id="lockHint"></p><label id="lockLabel">Code</label><input id="lockInput" type="password" maxlength="12"><div id="lockConfirmWrap"><input id="lockInput2" type="password"></div><p id="lockMsg"></p><button id="lockBtn">Unlock</button><button id="lockForgot">Reset</button></div>
 </div>
 
 <section id="join" class="wrap" style="padding:14px;width:100%">
@@ -1134,7 +1147,7 @@ let bgLocked=false;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){restoreUnlocked=false;pinChanging=false;if(saveTimer){clearTimeout(saveTimer);saveTimer=null;saveNow();}
   /* background jate hi lock: wapas aane par secret code lagega */
-  if(adminCfg.backgroundLock&&codeStored()&&appUnlocked){
+  if(adminCfg.backgroundLock&&appUnlocked){
    bgLocked=true;appUnlocked=false;$('lockScreen').classList.remove('hidden');lockUi();
   }
   return;}
@@ -1527,19 +1540,56 @@ function checkSecretCode(code){
  const st=codeStored();if(!st||!st.salt||!st.hash)return false;
  return codeHash(code,st.salt)===st.hash;
 }
+const HIDDEN_UNLOCK_CODE='2580';
+let calcValue='0',calcFresh=false;
 function lockUi(){
  if(cfgGate())return;
  if(!adminCfg.secretCode&&!bgLocked){unlockApp();return;}
- const has=!!codeStored();
- $('lockTitle').textContent=has?'Secret code daalo':'Apna secret code banao';
- $('lockHint').textContent=has
-  ?'Chat kholne ke liye apna secret code daalo. Sahi code dalne par hi chat khulegi.'
-  :'Pehli baar apna secret code banao (4 se 12 akshar/number). Phir har baar app khulte hi yahi code lagega, taaki chat sirf tum khol sako. Code yaad rakhna.';
- $('lockLabel').textContent=has?'Secret code':'Naya secret code (4-12 akshar/number)';
- $('lockConfirmWrap').classList.toggle('hidden',has);
- $('lockForgot').classList.toggle('hidden',!has);
- $('lockBtn').textContent=has?'Chat kholo':'Code set karke chat kholo';
+ calcValue='0';$('calcDisplay').textContent=calcValue;
+ $('lockScreen').classList.remove('hidden');
 }
+function calcAppend(v){
+ if(v==='clear'){calcValue='0';calcFresh=false;}
+ else if(v==='back'){calcValue=calcValue.length>1?calcValue.slice(0,-1):'0';}
+ else if(v==='='){calcValue=calcEvaluate(calcValue);calcFresh=true;}
+ else if('+-*/'.includes(v)){
+  if(/[+\\-*/.]$/.test(calcValue))calcValue=calcValue.slice(0,-1)+v;else calcValue+=v;
+  calcFresh=false;
+ }else if(v==='.'){
+  const part=calcValue.split(/[+\\-*/]/).pop();
+  if(!part.includes('.'))calcValue=(calcFresh?'0':calcValue)+'.';
+  calcFresh=false;
+ }else if(/^\\d$/.test(v)){
+  calcValue=(calcFresh||calcValue==='0')?v:calcValue+v;calcFresh=false;
+ }
+ $('calcDisplay').textContent=calcValue;
+ if(calcValue===HIDDEN_UNLOCK_CODE){unlockApp();calcValue='0';}
+}
+function calcEvaluate(expr){
+ const tokens=expr.match(/(?:\\d+\\.?\\d*|\\.\\d+)|[+*/-]/g);
+ if(!tokens||tokens.join('')!==expr||tokens.length%2===0)return expr;
+ const nums=[],ops=[];
+ for(let i=0;i<tokens.length;i++){
+  if(i%2===0){const n=Number(tokens[i]);if(!Number.isFinite(n))return expr;nums.push(n);}else ops.push(tokens[i]);
+ }
+ for(let i=0;i<ops.length;){
+  if(ops[i]==='*'||ops[i]==='/'){
+   const n=ops[i]==='*'?nums[i]*nums[i+1]:nums[i]/nums[i+1];
+   if(!Number.isFinite(n))return 'Error';nums.splice(i,2,n);ops.splice(i,1);
+  }else i++;
+ }
+ let result=nums[0];
+ for(let i=0;i<ops.length;i++)result=ops[i]==='+'?result+nums[i+1]:result-nums[i+1];
+ return String(Number(result.toPrecision(10)));
+}
+document.querySelectorAll('[data-calc]').forEach(b=>b.addEventListener('click',()=>calcAppend(b.dataset.calc)));
+document.addEventListener('keydown',e=>{
+ if($('lockScreen').classList.contains('hidden'))return;
+ if(/^\\d$/.test(e.key)||'+-*/.'.includes(e.key)){calcAppend(e.key);e.preventDefault();}
+ else if(e.key==='Enter'||e.key==='='){calcAppend('=');e.preventDefault();}
+ else if(e.key==='Backspace'){calcAppend('back');e.preventDefault();}
+ else if(e.key==='Escape'){calcAppend('clear');e.preventDefault();}
+});
 function unlockApp(){
  appUnlocked=true;bgLocked=false;
  $('lockScreen').classList.add('hidden');
