@@ -129,6 +129,10 @@ export default {
     await env.DB.prepare("UPDATE users SET display_name=?,peer_id=?,updated_at=? WHERE id=?").bind(name,peerId||null,now(),user.id).run();
     return json({ok:true},200,cors);
    }
+   if(path==="/v1/discovery" && request.method==="GET") {
+    const row=await env.DB.prepare("SELECT enabled,radius_km FROM discovery_settings WHERE user_id=?").bind(user.id).first();
+    return json({enabled:!!row?.enabled,radiusKm:row?.radius_km||10},200,cors);
+   }
    if(path==="/v1/discovery" && request.method==="PUT") {
     const b=await request.json(), enabled=b.enabled===true;
     if(enabled && (!Number.isFinite(b.latitude)||!Number.isFinite(b.longitude)||Math.abs(b.latitude)>90||Math.abs(b.longitude)>180)) return bad("Valid location is required to enable Nearby");
