@@ -1,6 +1,6 @@
 # Calculator Secret Chat backend
 
-This is a **not-yet-deployed backend implementation** for the existing Muse app. It is intentionally isolated under `backend/`; it does not replace the Muse UI or alter `main`.
+This is the backend implementation for the existing Muse app. The dedicated Cloudflare D1 database and Worker have now been created and deployed. for the existing Muse app. It is intentionally isolated under `backend/`; it does not replace the Muse UI or alter `main`.
 
 ## Components
 - Cloudflare Worker API (`src/index.js`)
@@ -11,11 +11,11 @@ This is a **not-yet-deployed backend implementation** for the existing Muse app.
 ## Required configuration before deploy
 1. Create a dedicated Firebase project and enable Authentication providers.
 2. Set Worker variable `FIREBASE_PROJECT_ID`.
-3. Create a **new dedicated D1 database** named `calculator-secret-chat`; do not bind an unrelated existing app database.
+3. Dedicated D1 database `calculator-secret-chat` is already created (APAC) and its initial migration is applied. Database ID: `8f146afe-59c3-4476-a86d-01cfd2195ab0`.
 4. Set D1 binding `DB`, then apply the migration.
 5. Set `ALLOWED_ORIGINS` to the exact production app origins.
 6. Configure FCM server credentials as Worker secrets only. Never put service-account JSON or private keys in this repository or client app.
-7. Deploy to a staging URL and test two accounts before connecting the Muse client.
+7. Worker is deployed at `https://calculator-secret-chat-api.addachai03.workers.dev`; `/health` was verified. Firebase project ID is still a placeholder, so authenticated endpoints are not live until Firebase is configured.
 
 ## API outline
 - `GET /health`
