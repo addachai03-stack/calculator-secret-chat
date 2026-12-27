@@ -1,4 +1,4 @@
-name: Android build
+name: Android build # CI
 
 on:
   pull_request:
