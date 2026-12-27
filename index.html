@@ -1135,8 +1135,9 @@ async function connectBackend(){
  return true;
 }
 async function syncBackendProfile(){
- if(!backendReady()||!peer)return;
- const data=await backendCall('/v1/me',{method:'PUT',body:JSON.stringify({displayName:myName||identity?.name||'User',peerId:myPeerId()})});
+ if(!backendReady())return;
+ let data={};
+ if(peer) data=await backendCall('/v1/me',{method:'PUT',body:JSON.stringify({displayName:myName||identity?.name||'User',peerId:myPeerId()})});
  backendMe=await backendCall('/v1/me');
  return data;
 }
