@@ -23,6 +23,7 @@ input{width:100%;padding:12px;border:2px solid #000;border-radius:10px;margin:6p
 #sidebar .foot{margin-top:auto}
 main{flex:1;min-width:0;overflow:auto;padding:14px}
 .wrap{max-width:680px;margin:auto}
+.chatrow-wrap{display:flex;align-items:center;gap:6px;margin:6px 0}.chatrow-wrap .chatrow{flex:1;min-width:0}.archive-action{flex:0 0 auto;min-height:44px}
 .chatrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;color:#000;border:0;border-bottom:1px solid #000;border-radius:0;padding:12px 6px;font-weight:400}
 .avatar{width:48px;height:48px;flex:none;border:2px solid #000;border-radius:50%;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800}
 .chatrow .grow{flex:1;min-width:0}.chatrow .name{font-weight:800;font-size:17px}
@@ -167,7 +168,9 @@ header b{flex:1}
 <section id="view-chats">
 <h2 style="margin:4px 0">Chats</h2>
 <input id="search" placeholder="Dost dhundho">
+<div class="row" style="margin:8px 0"><button id="archiveToggle" class="white" type="button">Archived chats</button></div>
 <div id="chatList"></div>
+<div id="archivedList" class="hidden"></div>
 <p class="small">Naya dost jodna hai to Nearby mein jao, request bhejo, woh Accept kare tab chat shuru hogi.</p>
 </section>
 
@@ -179,6 +182,7 @@ header b{flex:1}
 <button id="audioBtn" class="white" title="Audio call">Call</button>
 <button id="videoBtn" class="white" title="Video call">Video</button>
 <button id="blockBtn" class="white">Block</button>
+<button id="unfriendBtn" class="white" type="button">Unfriend</button>
 </div>
 <div id="verWarn" class="hidden"></div>
 <div id="msgs"></div>
@@ -308,6 +312,7 @@ let vault=jarr('calc_vault').filter(m=>m&&m.id);
 let calls=jarr('calc_calls');
 let contacts=jarr('calc_contacts').filter(c=>c&&c.uid&&c.peerId);
 let blocked=jarr('calc_blocked').filter(u=>typeof u==='string');
+let archivedChats=jarr('calc_archived').filter(u=>typeof u==='string');
 let ringOn=localStorage.getItem('calc_ring')!=='off';
 let pendingReqs=[];let nearbyPeople=[];
 
@@ -749,7 +754,8 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    localStorage.removeItem('calc_msgs');localStorage.removeItem('calc_vault');localStorage.removeItem('calc_calls');
   }
   localStorage.setItem('calc_contacts',JSON.stringify(contacts));
-  localStorage.setItem('calc_blocked',JSON.stringify(blocked));};
+  localStorage.setItem('calc_blocked',JSON.stringify(blocked));
+  localStorage.setItem('calc_archived',JSON.stringify(archivedChats));};
  try{put();}catch(e){
   /* storage bhar gaya: sabse purani vault photo hata kar dobara try */
   vault=vault.map((m,i)=>i>20?{...m,photo:null,voice:null}:m);
@@ -939,6 +945,7 @@ function showView(v){
  render();
 }
 document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+$('archiveToggle').onclick=()=>{$('archivedList').classList.toggle('hidden');};
 function openDrawer(){$('drawer').classList.add('open');}
 function closeDrawer(){$('drawer').classList.remove('open');}
 $('menuBtn').onclick=openDrawer;
@@ -976,20 +983,31 @@ function render(){
 }
 function renderChatList(){
  const q=adminCfg.chatSearch?($('search').value||'').toLowerCase():'';
- /* ek hi chakkar mein har dost ka aakhri message + unread gin lo */
  const lastBy={},unreadBy={};
- for(const m of messages){
-  lastBy[m.withUid]=m;
-  if(m.fromUid!==uid&&!m.seenAt)unreadBy[m.withUid]=(unreadBy[m.withUid]||0)+1;
- }
+ for(const m of messages){lastBy[m.withUid]=m;if(m.fromUid!==uid&&!m.seenAt)unreadBy[m.withUid]=(unreadBy[m.withUid]||0)+1;}
  const sorted=[...contacts].sort((a,b)=>((lastBy[b.uid]||{}).sentAt||b.lastSeen||0)-((lastBy[a.uid]||{}).sentAt||a.lastSeen||0));
- setHtml('chatList',sorted.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
-  const lm=lastBy[c.uid];const on=isOnline(c.uid);
-  const unread=unreadBy[c.uid]||0;
+ const makeRows=(list,isArchived)=>list.filter(c=>(c.name||'').toLowerCase().includes(q)).map(c=>{
+  const lm=lastBy[c.uid],on=isOnline(c.uid),unread=unreadBy[c.uid]||0;
   const last=adminCfg.mode==='privacy'?(lm?'Message chhupa hai':'Abhi koi message nahi'):(lm?(lm.voice?'Voice note '+fmtDur(lm.voiceDur):lm.photo?'Photo':lm.text):'Abhi koi message nahi');
-  return `<button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button>`;
- }).join('')||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>');
+  return `<div class="chatrow-wrap"><button class="chatrow" onclick="openChat('${c.uid}')"><span class="avatar">${esc((c.name||'?')[0].toUpperCase())}</span><span class="grow"><span class="name"><span class="dot ${on?'':'off'}"></span>${esc(c.name)}</span><div class="last">${esc(last)}</div><div class="meta">${on?'Online hai':'Last seen: '+fmt(c.lastSeen)}</div></span>${unread?`<span class="badge">${unread}</span>`:''}</button><button class="white archive-action" type="button" onclick="${isArchived?'unarchiveChat':'archiveChat'}('${c.uid}')">${isArchived?'Unarchive':'Archive'}</button></div>`;
+ }).join('');
+ const active=sorted.filter(c=>!archivedChats.includes(c.uid));
+ const archived=sorted.filter(c=>archivedChats.includes(c.uid));
+ setHtml('chatList',makeRows(active,false)||'<p class="small">Abhi koi dost nahi hai. Nearby mein jaakar request bhejo.</p>');
+ setHtml('archivedList',makeRows(archived,true)||'<p class="small">Koi archived chat nahi hai.</p>');
+ $('archiveToggle').textContent='Archived chats ('+archived.length+')';
 }
+window.archiveChat=u=>{if(!isContact(u)||archivedChats.includes(u))return;archivedChats.push(u);save();render();};
+window.unarchiveChat=u=>{archivedChats=archivedChats.filter(x=>x!==u);save();render();};
+window.removeFriend=u=>{
+ const c=contacts.find(x=>x.uid===u);if(!c)return;
+ if(!confirm((c.name||'Is dost')+' ko friend list se remove karna hai? Chat history is phone par rahegi.'))return;
+ sendReliable(u,{kind:'friend-removed',uid,name:myName});
+ contacts=contacts.filter(x=>x.uid!==u);
+ archivedChats=archivedChats.filter(x=>x!==u);
+ if(currentContact&&currentContact.uid===u){currentContact=null;msgsSig='';showView('chats');}
+ save();render();
+};
 function renderRoom(){
  if(!currentContact)return;
  $('chatWith').textContent=currentContact.name;
@@ -1000,6 +1018,7 @@ function renderRoom(){
  else vw.classList.add('hidden');
  $('chatPresence').textContent=on?'Online hai':'Offline hai — last seen: '+fmt(currentContact.lastSeen);
  $('blockBtn').textContent=isBlocked(currentContact.uid)?'Unblock':'Block';
+ $('unfriendBtn').textContent='Unfriend';
  const list=messages.filter(m=>m.withUid===currentContact.uid);
  /* signature: photo wali badi string dobara jode bina pata chal jaye
     ki kuch badla hai ya nahi */
@@ -1296,6 +1315,11 @@ function handleData(d,c){
  if(d.kind==='ping'){try{c.send({kind:'pong',uid});}catch(e){}return;}
  if(d.kind==='pong'){lastPong[d.uid]=Date.now();updateStatus();return;}
  if(d.kind==='rejected'){alert((d.name||'Dost')+' ne request accept nahi ki.');return;}
+ if(d.kind==='friend-removed'){
+  contacts=contacts.filter(x=>x.uid!==d.uid);archivedChats=archivedChats.filter(x=>x!==d.uid);save();
+  if(currentContact&&currentContact.uid===d.uid){currentContact=null;msgsSig='';showView('chats');}
+  alert((d.name||'Dost')+' ne tumhe friend list se remove kiya.');render();return;
+ }
  if(d.kind==='accepted'){
   registerConn(c,d.uid);
   upsertContact({uid:d.uid,name:d.name,peerId:d.peerId,version:d.version,lastSeen:Date.now()});
@@ -1810,6 +1834,7 @@ $('pinForgot').onclick=()=>{
  alert('PIN reset ho gaya aur purani delete hui chat saaf ho gayi. Ab naya PIN banao.');
 };
 
+$('unfriendBtn').onclick=()=>{if(currentContact)removeFriend(currentContact.uid);};
 $('blockBtn').onclick=()=>{
  if(!currentContact)return;
  if(isBlocked(currentContact.uid))blocked=blocked.filter(u=>u!==currentContact.uid);
