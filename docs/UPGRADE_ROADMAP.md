@@ -8,6 +8,12 @@ This work is being developed on `feature/whatsapp-upgrades`; the existing `main`
 - Peer-to-peer friend-removal event so the other app instance removes the relationship too.
 - Existing chat history is intentionally retained locally after unfriend; this is not a server-side delete.
 
+## Backend scaffold added in this branch
+- Added a Cloudflare Worker API with Firebase ID-token verification, user bootstrap, profile update, opt-in Nearby discovery, friend requests, friendships, blocking, direct conversations, archive sync, encrypted-message envelope storage, delivery/seen receipts, device-token registration, and call records.
+- Added a D1 migration covering users, discovery settings, relationships, conversations, messages, receipts, devices, calls, reports, admin roles, audit logs, and rate-limit counters.
+- Added CI validation for Worker JavaScript syntax and D1 migration SQL; the first backend validation run passed.
+- Added a Worker configuration example and setup notes. No Cloudflare Worker or D1 database has been created or deployed for this app.
+
 ## Required backend work before claiming production functionality
 The current Muse app uses PeerJS for live peer connections and browser `localStorage` for contacts/messages. That cannot provide a reliable installed-user directory, durable offline message queue, multi-device sync, or background delivery.
 
