@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.jomy.calculator"
+        applicationId = "com.jomy.calculatorchat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "4.2.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     compileOptions {
