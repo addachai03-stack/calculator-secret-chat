@@ -1016,9 +1016,13 @@ function renderChatList(){
 }
 window.archiveChat=u=>{if(!isContact(u)||archivedChats.includes(u))return;archivedChats.push(u);save();render();};
 window.unarchiveChat=u=>{archivedChats=archivedChats.filter(x=>x!==u);save();render();};
-window.removeFriend=u=>{
+window.removeFriend=async u=>{
  const c=contacts.find(x=>x.uid===u);if(!c)return;
  if(!confirm((c.name||'Is dost')+' ko friend list se remove karna hai? Chat history is phone par rahegi.'))return;
+ if(c.serverUserId&&backendReady()){
+  try{await backendCall('/v1/friends/'+c.serverUserId,{method:'DELETE'});}
+  catch(e){alert('Cloud friend list update nahi hui: '+e.message);return;}
+ }
  sendReliable(u,{kind:'friend-removed',uid,name:myName});
  contacts=contacts.filter(x=>x.uid!==u);
  archivedChats=archivedChats.filter(x=>x!==u);
@@ -1949,10 +1953,14 @@ $('pinForgot').onclick=()=>{
 };
 
 $('unfriendBtn').onclick=()=>{if(currentContact)removeFriend(currentContact.uid);};
-$('blockBtn').onclick=()=>{
+$('blockBtn').onclick=async()=>{
  if(!currentContact)return;
- if(isBlocked(currentContact.uid))blocked=blocked.filter(u=>u!==currentContact.uid);
- else blocked.push(currentContact.uid);
+ const c=currentContact,already=isBlocked(c.uid);
+ if(c.serverUserId&&backendReady()){
+  try{if(already)await backendCall('/v1/blocks/'+c.serverUserId,{method:'DELETE'});else await backendCall('/v1/blocks/'+c.serverUserId,{method:'POST',body:'{}'});}
+  catch(e){alert('Cloud block update nahi hua: '+e.message);return;}
+ }
+ if(already)blocked=blocked.filter(u=>u!==c.uid);else blocked.push(c.uid);
  save();render();
 };
 
