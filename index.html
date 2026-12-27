@@ -1014,8 +1014,8 @@ function renderChatList(){
  setHtml('archivedList',makeRows(archived,true)||'<p class="small">Koi archived chat nahi hai.</p>');
  $('archiveToggle').textContent='Archived chats ('+archived.length+')';
 }
-window.archiveChat=u=>{if(!isContact(u)||archivedChats.includes(u))return;archivedChats.push(u);save();render();};
-window.unarchiveChat=u=>{archivedChats=archivedChats.filter(x=>x!==u);save();render();};
+window.archiveChat=async u=>{if(!isContact(u)||archivedChats.includes(u))return;const c=contacts.find(x=>x.uid===u);if(c?.serverConversationId&&backendReady()){try{await backendCall('/v1/conversations/'+c.serverConversationId+'/archive',{method:'PATCH',body:JSON.stringify({archived:true})});}catch(e){alert('Cloud archive update nahi hua: '+e.message);return;}}archivedChats.push(u);save();render();};
+window.unarchiveChat=async u=>{const c=contacts.find(x=>x.uid===u);if(c?.serverConversationId&&backendReady()){try{await backendCall('/v1/conversations/'+c.serverConversationId+'/archive',{method:'PATCH',body:JSON.stringify({archived:false})});}catch(e){alert('Cloud unarchive update nahi hua: '+e.message);return;}}archivedChats=archivedChats.filter(x=>x!==u);save();render();};
 window.removeFriend=async u=>{
  const c=contacts.find(x=>x.uid===u);if(!c)return;
  if(!confirm((c.name||'Is dost')+' ko friend list se remove karna hai? Chat history is phone par rahegi.'))return;
@@ -1150,8 +1150,20 @@ async function syncBackendFriends(){
  const data=await backendCall('/v1/friends');
  for(const f of (data.friends||[])){
   if(!f.peer_id)continue;
-  upsertContact({uid:f.peer_id,name:f.display_name,peerId:f.peer_id,version:APP_VERSION,lastSeen:Date.now(),serverUserId:f.id});
+  let contact=contacts.find(c=>c.uid===f.peer_id);
+  if(!contact){upsertContact({uid:f.peer_id,name:f.display_name,peerId:f.peer_id,version:APP_VERSION,lastSeen:Date.now(),serverUserId:f.id});contact=contacts.find(c=>c.uid===f.peer_id);}
+  else Object.assign(contact,{name:f.display_name,serverUserId:f.id});
+  if(contact&&!contact.serverConversationId){
+   try{const conversation=await backendCall('/v1/conversations/direct',{method:'POST',body:JSON.stringify({userId:f.id})});contact.serverConversationId=conversation.id;save();}
+   catch(e){/* conversation is retried on next sync */ }
+  }
  }
+}
+async function ensureServerConversation(contact){
+ if(!contact||!contact.serverUserId||!backendReady())return null;
+ if(contact.serverConversationId)return contact.serverConversationId;
+ const result=await backendCall('/v1/conversations/direct',{method:'POST',body:JSON.stringify({userId:contact.serverUserId})});
+ contact.serverConversationId=result.id;save();return result.id;
 }
 async function refreshBackendNearby(){
  if(!backendReady())return false;
@@ -1205,11 +1217,12 @@ window.deleteMine=id=>{
  vault.unshift({...m,deletedAt:Date.now()});save();render();
  sendReliable(m.withUid,{kind:'delete',uid,id});
 };
-window.openChat=u=>{
+window.openChat=async u=>{
  window._forceScroll=true;
  currentContact=contacts.find(c=>c.uid===u);
  showView('room');
  ensureConn(currentContact);
+ if(currentContact?.serverUserId&&backendReady())ensureServerConversation(currentContact).catch(e=>setAccountStatus('Chat sync: '+e.message));
  markSeen(u);
 };
 function markSeen(u){
