@@ -35,11 +35,11 @@ jobs:
           import re
           from pathlib import Path
           html = Path("index.html").read_text()
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html)
+          scripts = re.findall('<script[^>]*>(.*?)</script>', html, re.S)
           inline = [s for s in scripts if s.strip()]
           if not inline:
               raise SystemExit("No inline client script found")
-          Path("/tmp/client-inline.js").write_text("\\n".join(inline))
+          Path("/tmp/client-inline.js").write_text(chr(10).join(inline))
           PY
           node --check /tmp/client-inline.js
       - name: Validate D1 migration SQL
