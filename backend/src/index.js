@@ -78,9 +78,9 @@ async function member(db,conversation,user) {
 export default {
  async fetch(request, env) {
   const cors=corsHeaders(request,env);
+  const bad=(message,status=400)=>fail(message,status,cors);
   const origin=request.headers.get("Origin");
   if(origin && !cors["access-control-allow-origin"]) return bad("Origin not allowed",403);
-  const bad=(message,status=400)=>fail(message,status,cors);
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:cors});
   const url=new URL(request.url), path=url.pathname.replace(/\/+$/,"")||"/";
   try {
@@ -102,9 +102,10 @@ export default {
     return json({ok:true,enabled,radiusKm:radius},200,cors);
    }
    if(path==="/v1/nearby" && request.method==="GET") {
-    const radius=Math.max(1,Math.min(50,Number(url.searchParams.get("radiusKm"))||10));
-    const me=await env.DB.prepare("SELECT latitude,longitude FROM discovery_settings WHERE user_id=? AND enabled=1").bind(user.id).first();
+    let radius=Math.max(1,Math.min(50,Number(url.searchParams.get("radiusKm"))||10));
+    const me=await env.DB.prepare("SELECT latitude,longitude,radius_km FROM discovery_settings WHERE user_id=? AND enabled=1").bind(user.id).first();
     if(!me) return json({users:[],notice:"Enable Nearby and location sharing first."},200,cors);
+    radius=Math.min(radius,me.radius_km);
     const rows=await env.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,d.latitude,d.longitude FROM discovery_settings d JOIN users u ON u.id=d.user_id WHERE d.enabled=1 AND d.user_id<>? AND u.status='active' AND d.latitude BETWEEN ? AND ? AND d.longitude BETWEEN ? AND ? LIMIT 200").bind(user.id,me.latitude-radius/110,me.latitude+radius/110,me.longitude-radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180))),me.longitude+radius/(111*Math.max(.1,Math.cos(me.latitude*Math.PI/180)))).all();
     const users=[];
     for(const r of rows.results){if(await isBlockedEither(env.DB,user.id,r.id)) continue; const dist=distanceKm(me.latitude,me.longitude,r.latitude,r.longitude); if(dist<=radius) users.push({id:r.id,displayName:r.display_name,avatarUrl:r.avatar_url,distanceBand:dist<1?"Within 1 km":dist<5?"1–5 km":dist<10?"5–10 km":"Nearby"});}
@@ -119,7 +120,6 @@ export default {
     if(await isFriend(env.DB,user.id,target)) return bad("Already friends",409);
     const pending=await env.DB.prepare("SELECT id,sender_id,recipient_id,status FROM friend_requests WHERE (sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?) ORDER BY updated_at DESC LIMIT 1").bind(user.id,target,target,user.id).first();
     if(pending && pending.status==="pending") return bad("A pending request already exists",409);
-    if(pending && pending.sender_id===target) return bad("You already have an incoming request; accept or reject it first",409);
     const rid=id(),stamp=now();
     if(pending) await env.DB.prepare("UPDATE friend_requests SET id=?,status='pending',created_at=?,updated_at=? WHERE id=?").bind(rid,stamp,stamp,pending.id).run();
     else await env.DB.prepare("INSERT INTO friend_requests(id,sender_id,recipient_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(rid,user.id,target,stamp,stamp).run();
@@ -196,6 +196,7 @@ export default {
     for(const m of blocked.results)if(await isBlockedEither(env.DB,user.id,m.user_id))return bad("Messaging unavailable",403);
     const mid=id(),stamp=now(),expiry=Number.isInteger(b.ttlSeconds)?stamp+Math.max(60,Math.min(2592000,b.ttlSeconds)):null;
     await env.DB.prepare("INSERT INTO messages(id,conversation_id,sender_id,ciphertext,nonce,key_version,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").bind(mid,cid,user.id,cipher,nonce,Number(b.keyVersion)||1,stamp,expiry).run();
+    await env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=?").bind(stamp,cid).run();
     return json({id:mid,createdAt:stamp},201,cors);
    }
    const receipt=path.match(/^\/v1\/messages\/([\w-]+)\/(delivered|seen)$/);
