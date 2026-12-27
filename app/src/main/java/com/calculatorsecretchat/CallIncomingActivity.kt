@@ -1,6 +1,7 @@
 package com.calculatorsecretchat
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
