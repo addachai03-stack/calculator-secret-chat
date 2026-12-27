@@ -54,6 +54,39 @@ async function auth(request, env) {
   if (user.status !== "active") throw new Error("Account unavailable");
   return user;
 }
+function base64UrlBytes(bytes) {
+ let binary=""; for(const b of bytes) binary+=String.fromCharCode(b);
+ return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+}
+function base64UrlText(value) { return base64UrlBytes(new TextEncoder().encode(value)); }
+function pemBytes(pem) {
+ const body=pem.replace(/-----BEGIN PRIVATE KEY-----/g,"").replace(/-----END PRIVATE KEY-----/g,"").replace(/\\s/g,"");
+ const raw=atob(body); return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function fcmAccessToken(env) {
+ if(!env.FCM_CLIENT_EMAIL||!env.FCM_PRIVATE_KEY||!env.FCM_PROJECT_ID) return null;
+ const issued=now();
+ const header=base64UrlText(JSON.stringify({alg:"RS256",typ:"JWT"}));
+ const claims=base64UrlText(JSON.stringify({iss:env.FCM_CLIENT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:issued,exp:issued+3600}));
+ const input=header+"."+claims;
+ const key=await crypto.subtle.importKey("pkcs8",pemBytes(env.FCM_PRIVATE_KEY),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input));
+ const assertion=input+"."+base64UrlBytes(new Uint8Array(sig));
+ const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+ if(!response.ok) throw new Error("FCM OAuth token request failed");
+ return (await response.json()).access_token;
+}
+async function pushUser(env,userId,data) {
+ try {
+  const rows=await env.DB.prepare("SELECT push_token,platform FROM devices WHERE user_id=?").bind(userId).all();
+  if(!rows.results.length)return;
+  const access=await fcmAccessToken(env); if(!access)return;
+  await Promise.all(rows.results.map(async device=>{
+   const payload={message:{token:device.push_token,data:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v??"")])),android:{priority:"HIGH"}}};
+   await fetch("https://fcm.googleapis.com/v1/projects/"+env.FCM_PROJECT_ID+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify(payload)});
+  }));
+ } catch(e) { /* push is best-effort; never fail the core API write */ }
+}
 async function rateLimit(db, key, max=60, seconds=60) {
   const start = Math.floor(now()/seconds)*seconds;
   await db.prepare("INSERT INTO rate_limits(bucket,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket,window_start) DO UPDATE SET hits=hits+1").bind(key,start).run();
@@ -125,6 +158,7 @@ export default {
     const rid=id(),stamp=now();
     if(pending) await env.DB.prepare("UPDATE friend_requests SET id=?,status='pending',created_at=?,updated_at=? WHERE id=?").bind(rid,stamp,stamp,pending.id).run();
     else await env.DB.prepare("INSERT INTO friend_requests(id,sender_id,recipient_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(rid,user.id,target,stamp,stamp).run();
+    await pushUser(env,target,{type:"friend_request",request_id:rid,sender_name:user.display_name});
     return json({id:rid,status:"pending"},201,cors);
    }
    if(path==="/v1/friends/requests" && request.method==="GET") {
@@ -199,6 +233,8 @@ export default {
     const mid=id(),stamp=now(),expiry=Number.isInteger(b.ttlSeconds)?stamp+Math.max(60,Math.min(2592000,b.ttlSeconds)):null;
     await env.DB.prepare("INSERT INTO messages(id,conversation_id,sender_id,ciphertext,nonce,key_version,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").bind(mid,cid,user.id,cipher,nonce,Number(b.keyVersion)||1,stamp,expiry).run();
     await env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=?").bind(stamp,cid).run();
+    const recipients=await env.DB.prepare("SELECT user_id FROM conversation_members WHERE conversation_id=? AND user_id<>?").bind(cid,user.id).all();
+    for(const recipient of recipients.results) await pushUser(env,recipient.user_id,{type:"message",message_id:mid,conversation_id:cid,sender_name:user.display_name});
     return json({id:mid,createdAt:stamp},201,cors);
    }
    const receipt=path.match(/^\/v1\/messages\/([\w-]+)\/(delivered|seen)$/);
@@ -220,6 +256,8 @@ export default {
     if(!type||!await member(env.DB,cid,user.id))return bad("Invalid call request");
     const callId=id(),stamp=now();
     await env.DB.prepare("INSERT INTO calls(id,conversation_id,caller_id,call_type,status,created_at,updated_at) VALUES(?,?,?,?,'ringing',?,?)").bind(callId,cid,user.id,type,stamp,stamp).run();
+    const recipients=await env.DB.prepare("SELECT user_id FROM conversation_members WHERE conversation_id=? AND user_id<>?").bind(cid,user.id).all();
+    for(const recipient of recipients.results) await pushUser(env,recipient.user_id,{type:"call",call_id:callId,conversation_id:cid,call_type:type,caller_name:user.display_name});
     return json({id:callId,status:"ringing"},201,cors);
    }
    const call=path.match(/^\/v1\/calls\/([\w-]+)$/);
