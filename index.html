@@ -227,6 +227,21 @@ header b{flex:1}
 <button id="saveSet" style="width:100%">Save karo</button>
 <p class="small">Naam/code badalne par app dobara join karega.</p>
 </div>
+<div class="card" id="accountCard">
+<h3 style="margin:4px 0">Secure account + cloud sync</h3>
+<p class="small">Cloud Nearby aur friend requests ke liye Firebase account aur app backend config zaroori hai. Firebase web config public client config hoti hai; service-account key yahan kabhi paste mat karna.</p>
+<label>Backend API URL</label><input id="apiBaseInput" placeholder="https://your-worker.workers.dev">
+<label>Firebase Web App config (JSON)</label><textarea id="firebaseConfigInput" rows="5" style="width:100%;padding:10px;border:2px solid #000;border-radius:10px;font:12px monospace" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+<button id="saveBackendConfig" class="white" style="width:100%">Config save + connect</button>
+<hr style="border:0;border-top:1px solid #aaa;margin:12px 0">
+<label>Email</label><input id="accountEmail" type="email" autocomplete="email" placeholder="Email address">
+<label>Password</label><input id="accountPassword" type="password" autocomplete="current-password" placeholder="Password">
+<div class="row"><button id="accountSignIn" style="flex:1">Sign in</button><button id="accountSignUp" class="white" style="flex:1">Create account</button></div>
+<button id="accountSignOut" class="white hidden" style="width:100%;margin-top:8px">Sign out</button>
+<p id="accountStatus" class="small" aria-live="polite">Cloud account not connected.</p>
+<button id="enableDiscovery" class="white" style="width:100%">Nearby discovery ON karo</button>
+<p id="discoveryStatus" class="small">Nearby location sharing default OFF hai. Exact location dusre users ko nahi dikhai jayegi.</p>
+</div>
 <div class="card">
 <button id="ringBtn" class="white" style="width:100%">Ring awaaz: ON</button>
 <button id="micTest2" class="white" style="width:100%;margin-top:8px">Mic test karo</button>
@@ -293,6 +308,8 @@ header b{flex:1}
 </div>
 <p id="callNote" class="small"></p>
 </div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const APP_VERSION='4.1';
@@ -1080,6 +1097,90 @@ function renderConnCheck(){
    }).join('<br>'):'Abhi koi dost nahi hai.')
   +'<br>Ruke hue message: '+pend+' • Nahi gaye: '+fail);
 }
+/* ---------- optional authenticated backend bridge ---------- */
+let backendApp=null, backendAuth=null, backendUser=null, backendMe=null;
+let backendBusy=false;
+const backendCfg=()=>({apiBase:(localStorage.getItem('calc_api_base')||'').replace(/\\/$/,''),firebase:jparse('calc_firebase_config',null)});
+function backendReady(){return !!(backendAuth&&backendAuth.currentUser&&backendCfg().apiBase);}
+async function backendCall(path,options={}){
+ if(!backendReady())throw new Error('Pehle Firebase account sign in karo aur backend config set karo.');
+ const token=await backendAuth.currentUser.getIdToken();
+ const response=await fetch(backendCfg().apiBase+path,{...options,headers:{'content-type':'application/json','authorization':'Bearer '+token,...(options.headers||{})}});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||('Backend error '+response.status));
+ return data;
+}
+function setAccountStatus(message){const el=$('accountStatus');if(el)el.textContent=message;}
+async function connectBackend(){
+ const cfg=backendCfg(),base=$('apiBaseInput')?.value.trim()||cfg.apiBase;
+ if(!base||!/^https:\/\//i.test(base))throw new Error('HTTPS Worker API URL daalo.');
+ const fbText=$('firebaseConfigInput')?.value.trim();
+ const fb=fbText?JSON.parse(fbText):cfg.firebase;
+ if(!fb||!fb.projectId||!fb.apiKey||!fb.appId)throw new Error('Firebase Web App config adhura hai.');
+ localStorage.setItem('calc_api_base',base);
+ localStorage.setItem('calc_firebase_config',JSON.stringify(fb));
+ if(!window.firebase)throw new Error('Firebase SDK load nahi hua. Internet check karo.');
+ if(!firebase.apps.length)backendApp=firebase.initializeApp(fb);
+ else backendApp=firebase.app();
+ backendAuth=backendApp.auth();
+ backendAuth.onAuthStateChanged(async user=>{
+  backendUser=user||null;
+  $('accountSignOut').classList.toggle('hidden',!user);
+  if(!user){backendMe=null;setAccountStatus('Sign in nahi hai. Local mode chalu hai.');return;}
+  setAccountStatus('Account connected: '+(user.email||'verified user')+' — profile sync ho raha hai...');
+  try{await syncBackendProfile();await syncBackendFriends();setAccountStatus('Cloud account connected: '+(user.email||'')+'. Nearby aur requests ready.');}
+  catch(e){setAccountStatus('Account signed in, backend sync failed: '+e.message);}
+ });
+ if(backendAuth.currentUser){backendUser=backendAuth.currentUser;await syncBackendProfile();await syncBackendFriends();}
+ return true;
+}
+async function syncBackendProfile(){
+ if(!backendReady()||!peer)return;
+ const data=await backendCall('/v1/me',{method:'PUT',body:JSON.stringify({displayName:myName||identity?.name||'User',peerId:myPeerId()})});
+ backendMe=await backendCall('/v1/me');
+ return data;
+}
+async function syncBackendFriends(){
+ if(!backendReady())return;
+ const data=await backendCall('/v1/friends');
+ for(const f of (data.friends||[])){
+  if(!f.peer_id)continue;
+  upsertContact({uid:f.peer_id,name:f.display_name,peerId:f.peer_id,version:APP_VERSION,lastSeen:Date.now(),serverUserId:f.id});
+ }
+}
+async function refreshBackendNearby(){
+ if(!backendReady())return false;
+ const [near,req]=await Promise.all([backendCall('/v1/nearby?radiusKm=10'),backendCall('/v1/friends/requests')]);
+ const incoming=(req.requests||[]).filter(r=>r.recipient_id===backendMe?.id&&r.sender_peer_id);
+ pendingReqs=incoming.map(r=>({uid:r.sender_peer_id,name:r.sender_name,peerId:r.sender_peer_id,version:APP_VERSION,serverRequestId:r.id,serverUserId:r.sender_id}));
+ const found=(near.users||[]).filter(p=>p.peerId&&p.id!==backendMe?.id);
+ for(const p of found){
+  const existing=nearbyPeople.find(x=>x.uid===p.peerId);
+  const item={uid:p.peerId,peerId:p.peerId,name:p.displayName,seenAt:Date.now(),serverUserId:p.id,distanceBand:p.distanceBand,source:'server'};
+  if(existing)Object.assign(existing,item);else nearbyPeople.push(item);
+ }
+ nearbyPeople=nearbyPeople.filter(p=>p.source!=='server'||found.some(x=>x.peerId===p.peerId));
+ return true;
+}
+async function enableServerDiscovery(){
+ if(!backendReady())throw new Error('Pehle account sign in karo.');
+ if(!navigator.geolocation)throw new Error('Is browser mein location support nahi hai.');
+ const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:15000,maximumAge:300000}));
+ await backendCall('/v1/discovery',{method:'PUT',body:JSON.stringify({enabled:true,latitude:pos.coords.latitude,longitude:pos.coords.longitude,radiusKm:10})});
+ $('discoveryStatus').textContent='Nearby ON hai. Approximate distance band hi dusre users ko dikhega; exact coordinates nahi.';
+}
+function initBackendSettings(){
+ const cfg=backendCfg();
+ $('apiBaseInput').value=cfg.apiBase;
+ $('firebaseConfigInput').value=cfg.firebase?JSON.stringify(cfg.firebase,null,2):'';
+ $('saveBackendConfig').onclick=async()=>{try{await connectBackend();setAccountStatus('Firebase configuration save ho gayi. Ab sign in ya create account karo.');}catch(e){setAccountStatus(e.message);}};
+ $('accountSignIn').onclick=async()=>{try{if(!backendAuth)await connectBackend();await backendAuth.signInWithEmailAndPassword($('accountEmail').value.trim(),$('accountPassword').value);}catch(e){setAccountStatus(e.message);}};
+ $('accountSignUp').onclick=async()=>{try{if(!backendAuth)await connectBackend();await backendAuth.createUserWithEmailAndPassword($('accountEmail').value.trim(),$('accountPassword').value);}catch(e){setAccountStatus(e.message);}};
+ $('accountSignOut').onclick=async()=>{if(backendAuth)await backendAuth.signOut();};
+ $('enableDiscovery').onclick=async()=>{try{await enableServerDiscovery();}catch(e){$('discoveryStatus').textContent=e.message;}};
+ if(cfg.firebase&&cfg.apiBase)connectBackend().catch(e=>setAccountStatus(e.message));
+}
+initBackendSettings();
 function renderNearby(){
  setHtml('requests',pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join(''));
  setHtml('people',nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>');
@@ -1419,9 +1520,10 @@ function claimLobby(n){
   });});
  lp.on('error',e=>{if(e.type==='unavailable-id')claimLobby(n+1);});
 }
-$('scanBtn').onclick=()=>{
+$('scanBtn').onclick=async()=>{
  if(cfgGate()||!adminCfg.nearby||adminCfg.mode==='privacy'){alert('Nearby abhi band hai.');return;}
- nearbyPeople=[];render();$('status').textContent='Nearby dhundh raha hai...';
+ nearbyPeople=nearbyPeople.filter(p=>p.source==='server');render();$('status').textContent='Nearby dhundh raha hai...';
+ if(backendReady()){try{await refreshBackendNearby();}catch(e){$('status').textContent='Cloud Nearby: '+e.message;}}
  for(let n=1;n<=12;n++){
   const c=peer.connect('calculator-lobby-'+n,{reliable:true});
   c.on('data',d=>{if(d.kind==='who'&&safeId(d.uid)&&d.uid!==uid&&!nearbyPeople.some(p=>p.uid===d.uid)){nearbyPeople.push({...d,seenAt:Date.now()});render();}
@@ -1437,19 +1539,28 @@ window.sendRequest=u=>{
  if(reqSent.has(u)){alert('Request pehle se bheji hui hai. Dost ke Accept ka wait karo.');return;}
  reqSent.add(u);
  const p=nearbyPeople.find(x=>x.uid===u);if(!p)return;
+ if(p.serverUserId&&backendReady()){
+  try{await backendCall('/v1/friends/requests',{method:'POST',body:JSON.stringify({userId:p.serverUserId})});alert(p.name+' ko secure friend request bhej di.');return;}
+  catch(e){alert('Request nahi bheji: '+e.message);return;}
+ }
  const c=peer.connect(p.peerId,{reliable:true,metadata:{from:uid}});
  registerConn(c,u);
  const send=()=>{try{c.send({kind:'request',uid,name:myName,peerId:myPeerId(),version:APP_VERSION});
   alert(p.name+' ko request bhej di. Woh Accept karega tab chat shuru hogi.');}catch(e){}};
  if(c.open)send();else c.on('open',send);
 };
-window.acceptReq=i=>{
- const r=pendingReqs.splice(i,1)[0];
+window.acceptReq=async i=>{
+ const r=pendingReqs[i];if(!r)return;
+ if(r.serverRequestId&&backendReady()){
+  try{await backendCall('/v1/friends/requests/'+r.serverRequestId+'/respond',{method:'POST',body:JSON.stringify({action:'accept'})});pendingReqs.splice(i,1);upsertContact({uid:r.uid,name:r.name,peerId:r.peerId,version:r.version,lastSeen:Date.now(),serverUserId:r.serverUserId});render();alert(r.name+' ab cloud friend list mein add ho gaya. Chat connection tab banega jab dono online hon.');return;}
+  catch(e){alert('Accept nahi hua: '+e.message);return;}
+ }
+ pendingReqs.splice(i,1);
  upsertContact({uid:r.uid,name:r.name,peerId:r.peerId,version:r.version,lastSeen:Date.now()});
  sendReliable(r.uid,{kind:'accepted',uid,name:myName,peerId:myPeerId(),version:APP_VERSION});
  openChat(r.uid);
 };
-window.rejectReq=i=>{const r=pendingReqs.splice(i,1)[0];if(r)sendReliable(r.uid,{kind:'rejected',uid,name:myName});render();};
+window.rejectReq=async i=>{const r=pendingReqs[i];if(!r)return;if(r.serverRequestId&&backendReady()){try{await backendCall('/v1/friends/requests/'+r.serverRequestId+'/respond',{method:'POST',body:JSON.stringify({action:'reject'})});pendingReqs.splice(i,1);render();return;}catch(e){alert('Reject nahi hua: '+e.message);return;}}pendingReqs.splice(i,1);sendReliable(r.uid,{kind:'rejected',uid,name:myName});render();};
 
 function startPeer(){
  if(peer&&!peer.destroyed)return;
@@ -1457,6 +1568,7 @@ function startPeer(){
  peer=new Peer(myPeerId());
  peer.on('open',()=>{
   peerOpen=true;peerRetries=0;updateStatus();
+  if(backendReady())syncBackendProfile().then(syncBackendFriends).catch(e=>setAccountStatus('Backend sync: '+e.message));
   claimLobby(1);
   contacts.forEach(c=>ensureConn(c));
   if(room)joinRoom();
