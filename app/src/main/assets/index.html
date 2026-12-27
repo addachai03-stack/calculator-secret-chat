@@ -1559,14 +1559,14 @@ function calcAppend(v){
   const part=calcValue.split(/[+\\-*/]/).pop();
   if(!part.includes('.'))calcValue=(calcFresh?'0':calcValue)+'.';
   calcFresh=false;
- }else if(/^\\d$/.test(v)){
+ }else if(/^\d$/.test(v)){
   calcValue=(calcFresh||calcValue==='0')?v:calcValue+v;calcFresh=false;
  }
  $('calcDisplay').textContent=calcValue;
  if(calcValue===HIDDEN_UNLOCK_CODE){unlockApp();calcValue='0';}
 }
 function calcEvaluate(expr){
- const tokens=expr.match(/(?:\\d+\\.?\\d*|\\.\\d+)|[+*/-]/g);
+ const tokens=expr.match(/(?:\d+\.?\d*|\.\d+)|[+*/-]/g);
  if(!tokens||tokens.join('')!==expr||tokens.length%2===0)return expr;
  const nums=[],ops=[];
  for(let i=0;i<tokens.length;i++){
@@ -1585,7 +1585,7 @@ function calcEvaluate(expr){
 document.querySelectorAll('[data-calc]').forEach(b=>b.addEventListener('click',()=>calcAppend(b.dataset.calc)));
 document.addEventListener('keydown',e=>{
  if($('lockScreen').classList.contains('hidden'))return;
- if(/^\\d$/.test(e.key)||'+-*/.'.includes(e.key)){calcAppend(e.key);e.preventDefault();}
+ if(/^\d$/.test(e.key)||'+-*/.'.includes(e.key)){calcAppend(e.key);e.preventDefault();}
  else if(e.key==='Enter'||e.key==='='){calcAppend('=');e.preventDefault();}
  else if(e.key==='Backspace'){calcAppend('back');e.preventDefault();}
  else if(e.key==='Escape'){calcAppend('clear');e.preventDefault();}
