@@ -1553,10 +1553,10 @@ function calcAppend(v){
  else if(v==='back'){calcValue=calcValue.length>1?calcValue.slice(0,-1):'0';}
  else if(v==='='){calcValue=calcEvaluate(calcValue);calcFresh=true;}
  else if('+-*/'.includes(v)){
-  if(/[+\\-*/.]$/.test(calcValue))calcValue=calcValue.slice(0,-1)+v;else calcValue+=v;
+  if(/[+*\\/-]$/.test(calcValue))calcValue=calcValue.slice(0,-1)+v;else calcValue+=v;
   calcFresh=false;
  }else if(v==='.'){
-  const part=calcValue.split(/[+\\-*/]/).pop();
+  const part=calcValue.split(/[+*\\/-]/).pop();
   if(!part.includes('.'))calcValue=(calcFresh?'0':calcValue)+'.';
   calcFresh=false;
  }else if(/^\d$/.test(v)){
@@ -1566,7 +1566,7 @@ function calcAppend(v){
  if(calcValue===HIDDEN_UNLOCK_CODE){unlockApp();calcValue='0';}
 }
 function calcEvaluate(expr){
- const tokens=expr.match(/(?:\d+\.?\d*|\.\d+)|[+*/-]/g);
+ const tokens=expr.match(/(?:\d+\.?\d*|\.\d+)|[+*\\/-]/g);
  if(!tokens||tokens.join('')!==expr||tokens.length%2===0)return expr;
  const nums=[],ops=[];
  for(let i=0;i<tokens.length;i++){
