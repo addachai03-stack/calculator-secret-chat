@@ -1541,7 +1541,7 @@ $('scanBtn').onclick=async()=>{
  setTimeout(()=>{updateStatus();render();},4000);
 };
 const reqSent=new Set();
-window.sendRequest=u=>{
+window.sendRequest=async u=>{
  if(cfgGate()||!adminCfg.requests||adminCfg.mode==='privacy'){alert('Chat request abhi band hai.');return;}
  if(reqSent.has(u)){alert('Request pehle se bheji hui hai. Dost ke Accept ka wait karo.');return;}
  reqSent.add(u);
