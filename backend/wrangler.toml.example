@@ -5,9 +5,9 @@ compatibility_date = "2026-12-27"
 [[d1_databases]]
 binding = "DB"
 database_name = "calculator-secret-chat"
-database_id = "SET_AFTER_DATABASE_CREATION"
+database_id = "8f146afe-59c3-4476-a86d-01cfd2195ab0"
 migrations_dir = "migrations"
 
 [vars]
 FIREBASE_PROJECT_ID = "SET_FIREBASE_PROJECT_ID"
-ALLOWED_ORIGINS = "https://YOUR-APP-DOMAIN"
+ALLOWED_ORIGINS = "https://muse.ai,https://www.muse.ai,https://addachai03-stack.github.io"
