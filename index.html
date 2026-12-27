@@ -1100,7 +1100,7 @@ function renderConnCheck(){
 /* ---------- optional authenticated backend bridge ---------- */
 let backendApp=null, backendAuth=null, backendUser=null, backendMe=null;
 let backendBusy=false;
-const backendCfg=()=>({apiBase:(localStorage.getItem('calc_api_base')||'').replace(/\\/$/,''),firebase:jparse('calc_firebase_config',null)});
+const backendCfg=()=>({apiBase:(localStorage.getItem('calc_api_base')||'').replace(/\/$/,''),firebase:jparse('calc_firebase_config',null)});
 function backendReady(){return !!(backendAuth&&backendAuth.currentUser&&backendCfg().apiBase);}
 async function backendCall(path,options={}){
  if(!backendReady())throw new Error('Pehle Firebase account sign in karo aur backend config set karo.');
@@ -1152,6 +1152,7 @@ async function syncBackendFriends(){
 async function refreshBackendNearby(){
  if(!backendReady())return false;
  const [near,req]=await Promise.all([backendCall('/v1/nearby?radiusKm=10'),backendCall('/v1/friends/requests')]);
+ await syncBackendFriends();
  const incoming=(req.requests||[]).filter(r=>r.recipient_id===backendMe?.id&&r.sender_peer_id);
  pendingReqs=incoming.map(r=>({uid:r.sender_peer_id,name:r.sender_name,peerId:r.sender_peer_id,version:APP_VERSION,serverRequestId:r.id,serverUserId:r.sender_id}));
  const found=(near.users||[]).filter(p=>p.peerId&&p.id!==backendMe?.id);
@@ -1183,8 +1184,8 @@ function initBackendSettings(){
 }
 initBackendSettings();
 function renderNearby(){
- setHtml('requests',pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">Chat request bheji hai</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join(''));
- setHtml('people',nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>');
+ setHtml('requests',pendingReqs.map((r,i)=>`<div class="card person"><div><b>${esc(r.name)}</b><div class="meta">${r.serverRequestId?"Cloud friend request aayi hai":"Chat request bheji hai"}</div></div><div class="row"><button onclick="acceptReq(${i})">Accept</button><button class="white" onclick="rejectReq(${i})">Reject</button></div></div>`).join(''));
+ setHtml('people',nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">${p.source==="server"?esc(p.distanceBand||"Registered nearby user"):"Online hai"}</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>');
 }
 
 window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
