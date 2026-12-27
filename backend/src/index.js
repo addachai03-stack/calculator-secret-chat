@@ -56,11 +56,11 @@ async function auth(request, env) {
 }
 function base64UrlBytes(bytes) {
  let binary=""; for(const b of bytes) binary+=String.fromCharCode(b);
- return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+ return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 }
 function base64UrlText(value) { return base64UrlBytes(new TextEncoder().encode(value)); }
 function pemBytes(pem) {
- const body=pem.replace(/-----BEGIN PRIVATE KEY-----/g,"").replace(/-----END PRIVATE KEY-----/g,"").replace(/\\s/g,"");
+ const body=pem.replace(/-----BEGIN PRIVATE KEY-----/g,"").replace(/-----END PRIVATE KEY-----/g,"").replace(/\s/g,"");
  const raw=atob(body); return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 async function fcmAccessToken(env) {
