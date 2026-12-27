@@ -1104,7 +1104,7 @@ function renderConnCheck(){
 /* ---------- optional authenticated backend bridge ---------- */
 let backendApp=null, backendAuth=null, backendUser=null, backendMe=null;
 let backendBusy=false;
-const backendCfg=()=>({apiBase:(localStorage.getItem('calc_api_base')||'').replace(/\/$/,''),firebase:jparse('calc_firebase_config',null)});
+const backendCfg=()=>({apiBase:(localStorage.getItem('calc_api_base')||'https://calculator-secret-chat-api.addachai03.workers.dev').replace(/\/$/,''),firebase:jparse('calc_firebase_config',null)});
 function backendReady(){return !!(backendAuth&&backendAuth.currentUser&&backendCfg().apiBase);}
 async function backendCall(path,options={}){
  if(!backendReady())throw new Error('Pehle Firebase account sign in karo aur backend config set karo.');
