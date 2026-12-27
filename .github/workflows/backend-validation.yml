@@ -5,6 +5,8 @@ on:
     branches: [ "feature/**" ]
     paths:
       - "backend/**"
+      - "index.html"
+      - "app/**"
       - ".github/workflows/backend-validation.yml"
   pull_request:
     branches: [ "main" ]
@@ -25,6 +27,19 @@ jobs:
           node-version: "22"
       - name: Check Worker JavaScript syntax
         run: node --check backend/src/index.js
+      - name: Check Muse client JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text()
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html)
+          inline = [s for s in scripts if s.strip()]
+          if not inline:
+              raise SystemExit("No inline client script found")
+          Path("/tmp/client-inline.js").write_text("\\n".join(inline))
+          PY
+          node --check /tmp/client-inline.js
       - name: Validate D1 migration SQL
         run: |
           python - <<'PY'
@@ -37,5 +52,8 @@ jobs:
           missing = required - names
           if missing:
               raise SystemExit(f"Missing tables: {sorted(missing)}")
+          columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+          if "peer_id" not in columns:
+              raise SystemExit("users.peer_id is missing")
           print(f"SQL migration valid; {len(required)} required tables present.")
           PY
