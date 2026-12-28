@@ -22,6 +22,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ValueCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -41,6 +42,32 @@ class MainActivity : ComponentActivity() {
     private var pendingDownloadId = -1L
     private var pendingInstallUri: Uri? = null
     private var receiverRegistered = false
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingBackupContent: String? = null
+
+    private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callback = pendingFileCallback
+        pendingFileCallback = null
+        callback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+    }
+
+    private val backupCreateLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val content = pendingBackupContent
+        pendingBackupContent = null
+        if (uri == null || content == null) {
+            updateStatus("Backup save cancel ho gaya.", true)
+        } else {
+            io.execute {
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                        ?: throw IllegalStateException("File open nahi hui")
+                    updateStatus("Backup file save ho gayi.", true)
+                } catch (_: Exception) {
+                    updateStatus("Backup save nahi hui. Storage location check karo.", true)
+                }
+            }
+        }
+    }
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -104,6 +131,7 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(AndroidNet(), "AndroidNet")
             addJavascriptInterface(AndroidDevice(), "AndroidDevice")
             addJavascriptInterface(AndroidUpdate(), "AndroidUpdate")
+            addJavascriptInterface(AndroidFiles(), "AndroidFiles")
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
@@ -112,6 +140,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    pendingFileCallback?.onReceiveValue(null)
+                    pendingFileCallback = filePathCallback
+                    val mime = fileChooserParams?.acceptTypes?.firstOrNull { it.isNotBlank() } ?: "*/*"
+                    return try {
+                        filePickerLauncher.launch(mime)
+                        true
+                    } catch (_: Exception) {
+                        pendingFileCallback = null
+                        false
+                    }
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
                         val wanted = request.resources.filter {
@@ -162,6 +208,34 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (enabled) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
+    inner class AndroidFiles {
+        @JavascriptInterface fun saveBackup(content: String) {
+            if (content.length > 10 * 1024 * 1024) {
+                updateStatus("Backup 10 MB se badi hai. Purani media/vault saaf karke try karo.", true)
+                return
+            }
+            try {
+                val data = JSONObject(content)
+                if (data.optString("app") != "Calculator") {
+                    updateStatus("Ye Calculator Chat backup file nahi hai.", true)
+                    return
+                }
+            } catch (_: Exception) {
+                updateStatus("Backup JSON format sahi nahi hai.", true)
+                return
+            }
+            runOnUiThread {
+                pendingBackupContent = content
+                try {
+                    backupCreateLauncher.launch("calculator-chat-backup.json")
+                } catch (_: Exception) {
+                    pendingBackupContent = null
+                    updateStatus("Backup save dialog nahi khula.", true)
+                }
             }
         }
     }
@@ -307,6 +381,9 @@ class MainActivity : ComponentActivity() {
             webView.removeJavascriptInterface("AndroidNet")
             webView.removeJavascriptInterface("AndroidDevice")
             webView.removeJavascriptInterface("AndroidUpdate")
+            webView.removeJavascriptInterface("AndroidFiles")
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
             webView.destroy()
         }
         io.shutdownNow()
