@@ -308,7 +308,7 @@ const APP_VERSION='4.1';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
-const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json';
+const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json'; const ADMIN_WORKER_CONFIG_URL='https://calculator-secret-chat-admin.addachai03.workers.dev/api/public-config';
 const PANEL_CONFIG_URL='https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
 let uid=localStorage.getItem('calc_uid');
@@ -343,7 +343,7 @@ const ADMIN_DEFAULTS={appOn:true,maintenance:false,forceUpdate:false,minVersion:
  callSound:null,msgSound:null,maxMsgLen:4000,
  chatSearch:true,callTimeout:45,photoMaxMb:15,ringVolume:100,masterVolume:100,
  msgVolume:100,msgVibration:true,speakerDefault:true,videoQuality:'high',
- backgroundLock:false,chatBackup:true,betaMode:false,autoDeleteMins:0,screenshotBlock:false};
+ backgroundLock:false,chatBackup:true,betaMode:false,autoDeleteMins:0,restoreRetentionDays:14,unlockCode:'2580',screenshotBlock:false};
 /* Har field ke saare naam: panel ke raw naam (chat_search, call_timeout...),
    config.json ke naam (chat_search_enabled...) aur app ke andar ke naam.
    Panel mein naya control aaye to uska naam yahan jodna hai, app use
@@ -385,6 +385,8 @@ const CFG_ALIASES={
  chatBackup:['chatBackup','chat_backup','backup','backup_enabled'],
  betaMode:['betaMode','beta_mode','beta'],
  autoDeleteMins:['autoDeleteMins','auto_delete_mins','autoDelete','auto_delete','auto_delete_time'],
+  restoreRetentionDays:['restoreRetentionDays','restore_retention_days'],
+  unlockCode:['unlockCode','unlock_code','secretCode','secret_code'], 
  screenshotBlock:['screenshotBlock','screenshot_block','screenshot_rokna','screenshotRokna','screenshot_blocked']
 };
 function cfgBool(v,d){
@@ -491,6 +493,8 @@ function normalizeAdminConfig(raw){
  out.chatBackup=cfgBool(pick('chatBackup'),true);
  out.betaMode=cfgBool(pick('betaMode'),false);
  out.autoDeleteMins=cfgAutoDeleteMins(pick('autoDeleteMins'));
+  out.restoreRetentionDays=cfgNum(pick('restoreRetentionDays'),14,1,30);
+  const uc=String(pick('unlockCode')||'2580').trim();out.unlockCode=/^[A-Za-z0-9]{4,12}$/.test(uc)?uc:'2580';
  out.screenshotBlock=cfgBool(pick('screenshotBlock'),false);
  return out;
 }
@@ -569,6 +573,7 @@ const cfgGate=()=>adminGateState(adminCfg,APP_VERSION);
 const cfgChatOpen=()=>!cfgGate()&&adminCfg.chat&&adminCfg.mode!=='call-focus';
 let lastAppliedCfg='';
 function applyAdminConfig(){
+ HIDDEN_UNLOCK_CODE=adminCfg.unlockCode||HIDDEN_UNLOCK_CODE||'2580';
  const sig=JSON.stringify(adminCfg);
  if(sig===lastAppliedCfg)return; /* setting wahi hai: screen dobara mat banao */
  lastAppliedCfg=sig;
@@ -675,7 +680,7 @@ async function fetchPanelConfig(){
  throw lastErr||new Error('panel');
 }
 let adminCfgFetching=false,adminCfgFails=0,adminCfgSeq=0;
-let lastPanelCfg=null,lastGithubCfg=null; /* dono raaston ki aakhri mili setting */
+let lastPanelCfg=null,lastGithubCfg=null,lastWorkerCfg=null; /* dono raaston ki aakhri mili setting */
 async function fetchAdminConfig(force){
  if(adminCfgFetching&&!force)return;
  const seq=++adminCfgSeq;
@@ -689,8 +694,10 @@ async function fetchAdminConfig(force){
     rok dabti nahi — dusra jawab aate hi sahi haal lag jata hai. */
  const applyMerged=()=>{
   if(seq!==adminCfgSeq)return;
-  const merged=mergeAdminConfigs(lastPanelCfg,lastGithubCfg);
+  let merged=mergeAdminConfigs(lastPanelCfg,lastGithubCfg);
+  if(!merged&&lastWorkerCfg)merged=normalizeAdminConfig(null);
   if(!merged)return;
+  if(lastWorkerCfg){const wr=cfgFlatten(lastWorkerCfg),wn=normalizeAdminConfig(lastWorkerCfg);for(const field of ['autoDeleteMins','restoreRetentionDays','unlockCode'])if(cfgPick(wr,CFG_ALIASES[field])!==undefined)merged[field]=wn[field];}
   adminCfg=merged;adminCfgAt=Date.now();
   try{localStorage.setItem('calc_admin_config',JSON.stringify(merged));
       localStorage.setItem('calc_admin_config_at',String(adminCfgAt));}catch(e){}
@@ -698,6 +705,7 @@ async function fetchAdminConfig(force){
  };
  try{
   for(let attempt=0;attempt<3;attempt++){
+   const fetchWorker=async()=>{const wj=await netFetchJson(ADMIN_WORKER_CONFIG_URL+'?t='+Date.now());const cfg=extractAdminConfig(wj);if(!cfg)throw new Error('admin-worker-config-nahi-mili');return cfg;};
    const fetchGithub=async()=>{
     const gj=await netFetchJson(CONFIG_URL+'?t='+Date.now()+'-'+Math.random().toString(36).slice(2,8));
     const cfg=extractAdminConfig(gj);
@@ -707,10 +715,12 @@ async function fetchAdminConfig(force){
    /* panel sirf pehli koshish mein (uske kai format try hote hain) */
    const panelP=attempt===0?fetchPanelConfig():Promise.reject(new Error('panel-skip'));
    const githubP=fetchGithub();
+   const workerP=fetchWorker();
    panelP.then(cfg=>{lastPanelCfg=cfg;applyMerged();},()=>{});
    githubP.then(cfg=>{lastGithubCfg=cfg;applyMerged();},()=>{});
-   const [panelRes,githubRes]=await Promise.allSettled([panelP,githubP]);
-   if(panelRes.status==='fulfilled'||githubRes.status==='fulfilled'){
+   workerP.then(cfg=>{lastWorkerCfg=cfg;applyMerged();},()=>{});
+   const [panelRes,githubRes,workerRes]=await Promise.allSettled([panelP,githubP,workerP]);
+   if(panelRes.status==='fulfilled'||githubRes.status==='fulfilled'||workerRes.status==='fulfilled'){
     if(seq!==adminCfgSeq)return;
     adminCfgFails=0;ok=true;applyMerged();
     break;
@@ -770,8 +780,7 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    try{put();}catch(e3){}
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
  }};
-const RESTORE_RETENTION_DAYS=14;
-const purgeExpiredVault=()=>{const cutoff=Date.now()-RESTORE_RETENTION_DAYS*86400000;const before=vault.length;vault=vault.filter(m=>m.deletedAt==null||!Number.isFinite(Number(m.deletedAt))||Number(m.deletedAt)>=cutoff);if(vault.length!==before)save();};
+const purgeExpiredVault=()=>{const days=cfgNum(adminCfg.restoreRetentionDays,14,1,30);const cutoff=Date.now()-days*86400000;const before=vault.length;vault=vault.filter(m=>m.deletedAt==null||!Number.isFinite(Number(m.deletedAt))||Number(m.deletedAt)>=cutoff);if(vault.length!==before)save();};
 purgeExpiredVault();
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1544,7 +1553,7 @@ function checkSecretCode(code){
  const st=codeStored();if(!st||!st.salt||!st.hash)return false;
  return codeHash(code,st.salt)===st.hash;
 }
-const HIDDEN_UNLOCK_CODE='2580';
+let HIDDEN_UNLOCK_CODE=adminCfg.unlockCode||'2580';
 let calcValue='0',calcFresh=false;
 function lockUi(){
  if(cfgGate())return;
