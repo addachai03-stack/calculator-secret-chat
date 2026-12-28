@@ -56,8 +56,16 @@ export default {
         temperature: 0.65,
         chat_template_kwargs: { enable_thinking: false },
       });
-      const reply = typeof result?.response === "string" ? result.response.trim() : "";
-      if (!reply) return json({ error: "AI returned an empty response." }, 502);
+      const reply = (
+        typeof result?.response === "string" ? result.response :
+        typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content :
+        typeof result?.result?.choices?.[0]?.message?.content === "string" ? result.result.choices[0].message.content :
+        ""
+      ).trim();
+      if (!reply) {
+        console.error("Workers AI returned an unrecognized response shape", JSON.stringify(result).slice(0, 1200));
+        return json({ error: "AI returned an empty response." }, 502);
+      }
       return json({ reply });
     } catch (error) {
       return json({ error: "AI request failed. Please retry.", detail: String(error?.message || "").slice(0, 180) }, 502);
