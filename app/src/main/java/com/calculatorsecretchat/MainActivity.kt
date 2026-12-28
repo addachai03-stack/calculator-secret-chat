@@ -246,8 +246,8 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun downloadAndInstall(url: String) {
             val uri = try { Uri.parse(url) } catch (_: Exception) { null }
             if (uri == null || uri.scheme != "https" ||
-                uri.host != "raw.githubusercontent.com" ||
-                !uri.path.orEmpty().startsWith("/addachai03-stack/calculator-secret-chat/")) {
+                uri.host != "github.com" ||
+                !uri.path.orEmpty().startsWith("/addachai03-stack/calculator-secret-chat/releases/download/")) {
                 updateStatus("Security ke liye sirf official app repository ka APK download hoga.", true)
                 return
             }
