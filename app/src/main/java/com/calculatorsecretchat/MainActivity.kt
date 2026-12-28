@@ -192,15 +192,17 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    @Suppress("DEPRECATION")
+    private fun setSpeakerRoute(enabled: Boolean) {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        audio.isSpeakerphoneOn = enabled
+    }
+
     inner class AndroidDevice {
         @JavascriptInterface fun setSpeaker(enabled: Boolean) {
             runOnUiThread {
-                try {
-                    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                    audio.mode = AudioManager.MODE_IN_COMMUNICATION
-                    @Suppress("DEPRECATION")
-                    run { audio.isSpeakerphoneOn = enabled }
-                } catch (_: Exception) { }
+                try { setSpeakerRoute(enabled) } catch (_: Exception) { }
             }
         }
 
