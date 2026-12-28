@@ -656,17 +656,18 @@ function netFetchJson(url,timeoutMs){
 
 /* Panel copy ko POST: APK mein Java bridge (sirf wahi ek URL), browser
    mein aam fetch. Jawab JSON na ho to reject — backup raasta chalega. */
-function netPostJson(url,bodyObj){
+function netPostJson(url,bodyObj,timeoutMs=6000){
+ const wait=Math.max(1000,Number(timeoutMs)||6000);
  if(window.AndroidNet&&AndroidNet.postText){
   return new Promise((resolve,reject)=>{
    const id='n'+(++netSeq);
    netCallbacks[id]={resolve,reject};
-   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},6000);
+   setTimeout(()=>{if(netCallbacks[id]){delete netCallbacks[id];reject(new Error('timeout'));}},wait);
    try{AndroidNet.postText(url,JSON.stringify(bodyObj),id);}catch(e){delete netCallbacks[id];reject(e);}
   });
  }
  const opts={method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(bodyObj)};
- try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(8000);}catch(e){}
+ try{if(window.AbortSignal&&AbortSignal.timeout)opts.signal=AbortSignal.timeout(wait);}catch(e){}
  return fetch(url,opts).then(r=>{if(!r.ok)throw new Error('no');return r.json();});
 }
 /* Panel action ke request format ke aam roop; jo roop ek baar chal jaye
@@ -1130,7 +1131,7 @@ async function sendAiMessage(){
  aiBusy=true;renderAiChat();
  try{
   const history=aiMessages.filter(m=>!m.error).slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1200)}));
-  const result=await netPostJson(AI_CHAT_URL,{messages:history});
+  const result=await netPostJson(AI_CHAT_URL,{messages:history},25000);
   const reply=String(result.reply||'').trim();
   if(!reply)throw new Error('empty-reply');
   aiMessages.push({role:'assistant',content:reply,at:Date.now()});aiMessages=aiMessages.slice(-100);saveAiMessages();
