@@ -1,11 +1,12 @@
-name: Android build
+name: Android build # CI
 
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "fix/calculator-unlock-and-fullscreen" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   assemble:
@@ -22,7 +23,43 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+      - name: Install Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Check inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("app/src/main/assets/index.html").read_text()
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.I | re.S)
+          inline = [part for part in scripts if part.strip()]
+          if not inline:
+              raise SystemExit("No inline application script found")
+          Path("/tmp/calculator-chat-inline.js").write_text(inline[-1])
+          PY
+          node --check /tmp/calculator-chat-inline.js
+      - name: Smoke-test deployed AI chat endpoint
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch("https://calculator-secret-chat-ai.addachai03.workers.dev/api/chat", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ messages: [{ role: "user", content: "Reply with a short greeting." }] })
+          });
+          const data = await response.json();
+          if (!response.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+            throw new Error("AI Worker smoke test failed: " + JSON.stringify(data));
+          }
+          console.log("AI Worker POST smoke test passed.");
+          NODE
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculator-secret-chat-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
