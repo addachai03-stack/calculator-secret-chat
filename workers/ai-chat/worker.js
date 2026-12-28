@@ -54,6 +54,7 @@ export default {
         messages,
         max_tokens: 320,
         temperature: 0.65,
+        chat_template_kwargs: { enable_thinking: false },
       });
       const reply = typeof result?.response === "string" ? result.response.trim() : "";
       if (!reply) return json({ error: "AI returned an empty response." }, 502);
