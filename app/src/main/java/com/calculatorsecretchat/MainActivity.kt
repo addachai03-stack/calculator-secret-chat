@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = method
                     connectTimeout = 10000
-                    readTimeout = 10000
+                    readTimeout = if (url.startsWith("https://calculator-secret-chat-ai.addachai03.workers.dev/")) 30000 else 10000
                     instanceFollowRedirects = false
                     setRequestProperty("Accept", "application/json")
                     if (method == "POST") {
