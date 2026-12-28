@@ -84,6 +84,9 @@ header b{flex:1}
 .calc-key.calc-equals{background:#e0a12b;color:#111;grid-row:span 2;height:142px;border-radius:34px}
 .calc-key.calc-zero{grid-column:span 2;border-radius:36px;text-align:left;padding-left:28px}
 .calc-foot{text-align:center;color:#777;font-size:11px;letter-spacing:2px;margin:15px 0 0}
+#aiMsgs{height:55vh;min-height:260px;overflow:auto;padding:10px 2px;border:1px solid #ddd;border-radius:12px;margin:10px 0}
+#aiMsgs .msg{white-space:pre-wrap;line-height:1.45}
+#aiStatus{min-height:20px;font-size:12px;color:#555}
 @media(max-height:650px){.calc-shell{padding:14px}.calc-display{height:76px;font-size:40px}.calc-key{height:54px}.calc-key.calc-equals{height:118px}}
 
 #lockScreen input{text-align:center;font-size:22px;letter-spacing:4px}
@@ -118,6 +121,7 @@ header b{flex:1}
 <button id="drawerClose" class="white" title="Menu band karo">✕</button>
 <div class="prof"><div class="avatar" id="drawerAvatar">?</div><div><div class="name" id="drawerName">Calculator</div><div class="meta" id="drawerVer"></div></div></div>
 <button data-dview="chats" class="active">Chats</button>
+<button data-dview="ai">AI Test Bot</button>
 <button data-dview="nearby">Nearby</button>
 <button data-dview="calls">Calls</button>
 <button data-dview="restore">Restore</button>
@@ -168,6 +172,7 @@ header b{flex:1}
 <div id="layout" class="hidden">
 <nav id="sidebar">
 <button data-view="chats" class="active">Chats</button>
+<button data-view="ai">AI Bot</button>
 <button data-view="nearby">Nearby</button>
 <button data-view="calls">Calls</button>
 <button data-view="restore">Restore</button>
@@ -182,6 +187,14 @@ header b{flex:1}
 <input id="search" placeholder="Dost dhundho">
 <div id="chatList"></div>
 <p class="small">Naya dost jodna hai to Nearby mein jao, request bhejo, woh Accept kare tab chat shuru hogi.</p>
+</section>
+
+<section id="view-ai" class="hidden">
+<div class="row"><button id="aiBack" class="white">←</button><div class="grow"><h2 style="margin:4px 0">AI Test Bot</h2><div class="meta">Alag test chat • normal chats se separate</div></div><button id="aiClear" class="white">Clear</button></div>
+<div id="aiMsgs" aria-live="polite"></div>
+<div id="aiStatus">AI ready hone par yahan status dikhega.</div>
+<div class="row"><input id="aiText" maxlength="1200" placeholder="AI se kuch bhi poochho"><button id="aiSend">Send</button></div>
+<p class="small">Is test chat ka history isi phone par save hota hai. Isme private passwords ya sensitive details mat bhejna.</p>
 </section>
 
 <section id="view-room" class="hidden">
@@ -311,6 +324,7 @@ const APP_VERSION='4.1';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
 const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
+const AI_CHAT_URL='https://calculator-secret-chat-ai.addachai03.workers.dev/api/chat';
 const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json'; const ADMIN_WORKER_CONFIG_URL='https://calculator-secret-chat-admin.addachai03.workers.dev/api/public-config';
 const PANEL_CONFIG_URL='https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions';
 let peer,lobbyPeer,myName,room,localStream,currentCall,callStart,callWithUid,callType,ringingCall=null,callTimer=null,currentContact=null,facing='user',muted=false,speakerOn=true,currentView='chats';
@@ -961,7 +975,7 @@ function showView(v){
  currentView=v;
  /* Restore har baar kholne par PIN mange; dusri screen par jaate hi band */
  restoreUnlocked=false;pinChanging=false;
- ['chats','room','nearby','calls','restore','settings'].forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
+ ['chats','room','ai','nearby','calls','restore','settings'].forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
  document.querySelectorAll('#sidebar button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v||(v==='room'&&b.dataset.view==='chats')));
  document.querySelectorAll('#drawerPanel button[data-dview]').forEach(b=>b.classList.toggle('active',b.dataset.dview===v||(v==='room'&&b.dataset.dview==='chats')));
  render();
@@ -998,6 +1012,7 @@ function render(){
  if(currentView==='settings'){renderSounds();renderConnCheck();return;}
  if(currentView==='chats'||currentView==='room')renderChatList();
  if(currentView==='room')renderRoom();
+ else if(currentView==='ai')renderAiChat();
  else if(currentView==='nearby')renderNearby();
  else if(currentView==='calls')setHtml('callHist',calls.map(c=>`<div class="card">${esc(c.type)} call — ${esc(c.with)}<div class="meta">${fmt(c.at)} • ${c.seconds||0} second${c.note?' • '+esc(c.note):''}</div></div>`).join('')||'<p>Abhi koi call nahi hui.</p>');
  else if(currentView==='restore')renderRestore();
@@ -1094,6 +1109,42 @@ function renderNearby(){
  setHtml('people',nearbyPeople.filter(p=>p.uid!==uid&&!isBlocked(p.uid)&&Date.now()-(p.seenAt||0)<40000).map(p=>`<div class="card person"><div><span class="dot"></span><b>${esc(p.name)}</b><div class="meta">Online hai</div></div>${isContact(p.uid)?`<button onclick="openChat('${p.uid}')">Chat karo</button>`:`<button onclick="sendRequest('${p.uid}')">Request bhejo</button>`}</div>`).join('')||'<p class="small">Abhi nearby koi nahi dikha. Dost ko app kholne ko kaho, phir dhundho.</p>');
 }
 
+/* ---------- AI test bot (separate from peer-to-peer chats) ---------- */
+let aiMessages=jarr('calc_ai_messages').filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string').slice(-100);
+let aiBusy=false;
+function saveAiMessages(){try{localStorage.setItem('calc_ai_messages',JSON.stringify(aiMessages.slice(-100)));}catch(e){}}
+function renderAiChat(){
+ const box=$('aiMsgs');if(!box)return;
+ const html=aiMessages.map(m=>'<div class="msg '+(m.role==='user'?'me':'other')+'">'+esc(m.content).replace(/\n/g,'<br>')+'<div class="meta">'+(m.role==='user'?'You':'AI Test Bot')+' • '+fmt(m.at)+'</div></div>').join('');
+ box.innerHTML=html+(aiBusy?'<div class="msg other">Soch raha hoon…</div>':'')||'<p class="small">Namaste! Main AI Test Bot hoon. Yahan message bhej kar test shuru karo.</p>';
+ box.scrollTop=box.scrollHeight;
+ $('aiStatus').textContent=aiBusy?'AI jawab taiyar kar raha hai…':'AI Test Bot • online';
+ $('aiSend').disabled=aiBusy;
+}
+async function sendAiMessage(){
+ if(aiBusy)return;
+ const input=$('aiText'),text=input.value.trim();
+ if(!text)return;
+ input.value='';
+ aiMessages.push({role:'user',content:text,at:Date.now()});aiMessages=aiMessages.slice(-100);saveAiMessages();
+ aiBusy=true;renderAiChat();
+ try{
+  const history=aiMessages.filter(m=>!m.error).slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1200)}));
+  const result=await netPostJson(AI_CHAT_URL,{messages:history});
+  const reply=String(result.reply||'').trim();
+  if(!reply)throw new Error('empty-reply');
+  aiMessages.push({role:'assistant',content:reply,at:Date.now()});aiMessages=aiMessages.slice(-100);saveAiMessages();
+ }catch(e){
+  aiMessages.push({role:'assistant',content:'AI se connection nahi ho paya. Internet check karke dobara try karo.',at:Date.now(),error:true});
+  aiMessages=aiMessages.slice(-100);saveAiMessages();
+ }finally{aiBusy=false;renderAiChat();}
+}
+$('aiBack').onclick=()=>showView('chats');
+$('aiSend').onclick=sendAiMessage;
+$('aiText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendAiMessage();}});
+$('aiClear').onclick=()=>{if(!confirm('AI test chat ki history saaf karni hai?'))return;aiMessages=[];saveAiMessages();renderAiChat();};
+
+/* ---------- restore ---------- */
 window.restoreMsg=i=>{if(!restoreUnlocked)return;const m=vault.splice(i,1)[0];if(!m)return;delete m.deletedAt;messages.push(m);save();render();};
 window.permDelete=i=>{if(!restoreUnlocked)return;const m=vault[i];if(m&&voicePlayingId===m.id)stopVoice();vault.splice(i,1);save();render();};
 window.deleteMine=id=>{
