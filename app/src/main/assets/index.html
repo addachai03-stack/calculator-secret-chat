@@ -320,10 +320,10 @@ header b{flex:1}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const APP_VERSION='4.2';
+const APP_VERSION='4.3';
 const UPDATE_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json';
 const UPDATE_PAGE='https://github.com/addachai03-stack/calculator-secret-chat';
-const APK_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/Calculator.apk';
+const APK_URL='https://github.com/addachai03-stack/calculator-secret-chat/releases/download/v4.3/Calculator-Chat.apk';
 const AI_CHAT_URL='https://calculator-secret-chat-ai.addachai03.workers.dev/api/chat';
 const CONFIG_URL='https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json'; const ADMIN_WORKER_CONFIG_URL='https://calculator-secret-chat-admin.addachai03.workers.dev/api/public-config';
 const PANEL_CONFIG_URL='https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions';
@@ -2223,8 +2223,13 @@ async function checkUpdate(btn){
   const j=await fetchLatestVersion();
   const newer=j.version&&cmpVer(j.version,APP_VERSION)>0;
   if(newer){
-   const apk=(typeof j.apk==='string'&&j.apk.indexOf('https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/')===0)?j.apk:APK_URL;
-   if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Abhi yahin se download karke install karun? Download app ke andar se hoga, alag se APK mangna nahi padega. Android khud install nahi karne deta, aakhir mein ek tap Install tumhe dabana padega.'))
+   const apk=typeof j.apk==='string'&&j.apk.startsWith('https://github.com/addachai03-stack/calculator-secret-chat/releases/download/')?j.apk:'';
+   if(!apk){
+    alert('Naya version mila, lekin official APK release file abhi available nahi hai. Thodi der baad try karo.');
+    btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
+    return;
+   }
+   if(confirm('Naya version '+j.version+' aa gaya hai (tumhara '+APP_VERSION+'). Abhi yahin se download karke install karun? Android ke final installer screen par Install dabana hoga.'))
     startApkDownload(apk,btn);
    else btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
   }else{
@@ -2232,9 +2237,8 @@ async function checkUpdate(btn){
    btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
   }
  }catch(e){
-  if(confirm('Update check nahi ho paya (internet check karo). Phir bhi seedha naya APK download karne ki koshish karun?'))
-   startApkDownload(APK_URL,btn);
-  else btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
+  alert('Update check nahi ho paya. Internet connection check karke dobara try karo.');
+  btn.textContent=btn.id==='updateBtn'?'Update':'Update check karo';
  }
 }
 $('updateBtn').onclick=()=>checkUpdate($('updateBtn'));
@@ -2250,7 +2254,7 @@ window.__calcBack=()=>{
  return false;
 };
 $('adminGateRetry').onclick=()=>fetchAdminConfig(true);
-$('adminGateUpdate').onclick=()=>startApkDownload(APK_URL,$('adminGateUpdate'));
+$('adminGateUpdate').onclick=()=>checkUpdate($('adminGateUpdate'));
 applyAdminConfig();
 fetchAdminConfig();
 /* setting badle to bina refresh 5 second ke andar lage (app khula ho tab;
