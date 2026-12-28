@@ -798,7 +798,7 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    try{put();}catch(e3){}
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
  }};
-const purgeExpiredVault=()=>{const days=cfgNum(adminCfg.restoreRetentionDays,14,1,30);const cutoff=Date.now()-days*86400000;const before=vault.length;vault=vault.filter(m=>m.deletedAt==null||!Number.isFinite(Number(m.deletedAt))||Number(m.deletedAt)>=cutoff);if(vault.length!==before)save();};
+const purgeExpiredVault=()=>{const days=cfgNum(adminCfg.restoreRetentionDays,14,1,30);const cutoff=Date.now()-days*86400000;const before=vault.length;vault=vault.filter(m=>{const stamp=Number(m.deletedAt||m.sentAt||0);return Number.isFinite(stamp)&&stamp>0&&stamp>=cutoff;});if(vault.length!==before)save();};
 purgeExpiredVault();
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1782,19 +1782,29 @@ $('backupInput').onchange=async()=>{
    saveAiMessages();
   }
   let restoredProfile=false;
-  if(!joined&&typeof data.uid==='string'&&/^[a-z0-9_-]{4,32}$/i.test(data.uid)){
+  const backupUidOk=typeof data.uid==='string'&&/^[a-z0-9_-]{4,32}$/i.test(data.uid);
+  const backupIdentityOk=data.identity&&typeof data.identity.name==='string'&&data.identity.name.trim()&&typeof data.identity.room==='string';
+  /* Restore screen kholne ke liye user pehle join kar chuka hota hai.
+     Isliye profile ko joined=false se gate karna purana UID kabhi restore
+     nahi hone deta. Profile ek saath restore karke app reload karo, taaki
+     PeerJS purane UID se dobara register ho. */
+  if(backupUidOk&&backupIdentityOk){
    uid=data.uid;localStorage.setItem('calc_uid',uid);
-  }
-  if(!joined&&data.identity&&typeof data.identity.name==='string'&&data.identity.name.trim()&&typeof data.identity.room==='string'){
    identity={name:data.identity.name.trim().slice(0,60),room:data.identity.room.trim().slice(0,60)};
    localStorage.setItem('calc_identity',JSON.stringify(identity));
    $('name').value=identity.name;$('room').value=identity.room;
    restoredProfile=true;
   }
-  save();render();
-  if(restoredProfile)join();
-  $('backupMsg').textContent='Backup restore ho gaya. Chats, contacts aur profile data merge kar diya.';
-  alert(restoredProfile?'Backup restore ho gaya. Purana friend ID/profile wapas aa gaya.':'Backup restore ho gaya. Purana data bhi safe rakha gaya hai.');
+  save();
+  if(restoredProfile){
+   $('backupMsg').textContent='Backup restore ho gaya. Chats, contacts aur purana profile ID restore ho raha hai...';
+   alert('Backup restore ho gaya. Purana friend ID/profile wapas aa gaya. App dobara khulegi.');
+   location.reload();
+   return;
+  }
+  render();
+  $('backupMsg').textContent='Backup restore ho gaya. Chats aur contacts merge kar diye.';
+  alert('Backup restore ho gaya. Chats aur contacts merge kar diye.');
  }catch(e){
   $('backupMsg').textContent=e&&e.message?e.message:'Backup file read nahi hui.';
  }
