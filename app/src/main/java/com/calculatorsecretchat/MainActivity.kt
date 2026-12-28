@@ -2,9 +2,20 @@ package com.calculatorsecretchat
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -23,9 +34,29 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
+    private lateinit var downloadManager: DownloadManager
     private val io = Executors.newFixedThreadPool(3)
     private var pendingPermission: PermissionRequest? = null
     private var pendingResources: Array<String> = emptyArray()
+    private var pendingDownloadId = -1L
+    private var pendingInstallUri: Uri? = null
+    private var receiverRegistered = false
+
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
+            if (id != pendingDownloadId) return
+            val uri = downloadManager.getUriForDownloadedFile(id)
+            if (uri == null) {
+                updateStatus("APK download fail hua. Internet aur storage check karo.", true)
+                pendingDownloadId = -1L
+                return
+            }
+            pendingInstallUri = uri
+            updateStatus("Download poora. Android installer khol raha hai...", false)
+            launchInstallerIfAllowed()
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -53,6 +84,11 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         window.decorView.systemUiVisibility = 0
+        downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        ContextCompat.registerReceiver(this, downloadReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        receiverRegistered = true
+
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -66,6 +102,8 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
             addJavascriptInterface(AndroidNet(), "AndroidNet")
+            addJavascriptInterface(AndroidDevice(), "AndroidDevice")
+            addJavascriptInterface(AndroidUpdate(), "AndroidUpdate")
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
@@ -77,8 +115,7 @@ class MainActivity : ComponentActivity() {
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
                         val wanted = request.resources.filter {
-                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
                         }
                         if (wanted.isEmpty()) { request.deny(); return@runOnUiThread }
                         val missing = mutableListOf<String>()
@@ -109,22 +146,104 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    inner class AndroidDevice {
+        @JavascriptInterface fun setSpeaker(enabled: Boolean) {
+            runOnUiThread {
+                try {
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    audio.mode = AudioManager.MODE_IN_COMMUNICATION
+                    @Suppress("DEPRECATION")
+                    run { audio.isSpeakerphoneOn = enabled }
+                } catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface fun setScreenshotBlocked(enabled: Boolean) {
+            runOnUiThread {
+                if (enabled) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
+    inner class AndroidUpdate {
+        @JavascriptInterface fun downloadAndInstall(url: String) {
+            val uri = try { Uri.parse(url) } catch (_: Exception) { null }
+            if (uri == null || uri.scheme != "https" ||
+                uri.host != "raw.githubusercontent.com" ||
+                !uri.path.orEmpty().startsWith("/addachai03-stack/calculator-secret-chat/")) {
+                updateStatus("Security ke liye sirf official app repository ka APK download hoga.", true)
+                return
+            }
+            runOnUiThread {
+                try {
+                    val request = DownloadManager.Request(uri)
+                        .setTitle("Calculator Chat update")
+                        .setDescription("Naya APK download ho raha hai")
+                        .setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setAllowedOverMetered(true)
+                        .setAllowedOverRoaming(false)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Calculator-Chat-update.apk")
+                    pendingDownloadId = downloadManager.enqueue(request)
+                    updateStatus("APK download shuru ho gaya. Complete hone par installer khulega.", false)
+                } catch (_: Exception) {
+                    updateStatus("APK download shuru nahi hua. Dobara try karo.", true)
+                }
+            }
+        }
+    }
+
+    private fun launchInstallerIfAllowed() {
+        val uri = pendingInstallUri ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            updateStatus("Ek baar is app ko APK install karne ki permission Allow karo.", false)
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            startActivity(intent)
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            pendingInstallUri = null
+            pendingDownloadId = -1L
+        } catch (_: Exception) {
+            updateStatus("Installer nahi khula. Downloads folder se APK khol kar Install dabao.", true)
+        }
+    }
+
+    private fun updateStatus(message: String, done: Boolean) {
+        runOnUiThread {
+            if (!::webView.isInitialized) return@runOnUiThread
+            val script = "window.__updateStatus && window.__updateStatus(" +
+                JSONObject.quote(message) + "," + done + ");"
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
     inner class AndroidNet {
         private val allowedGet = setOf(
             "https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/config.json",
-            "https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json"
+            "https://raw.githubusercontent.com/addachai03-stack/calculator-secret-chat/main/version.json",
+            "https://calculator-secret-chat-admin.addachai03.workers.dev/api/public-config"
         )
         private val allowedPost = setOf(
             "https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions"
         )
 
         @JavascriptInterface fun fetchText(url: String, id: String) {
-            if (url !in allowedGet) { callback(id, false, ""); return }
+            val normalized = try { Uri.parse(url).buildUpon().clearQuery().build().toString() } catch (_: Exception) { "" }
+            if (normalized !in allowedGet) { callback(id, false, ""); return }
             io.execute { request(url, "GET", null, id) }
         }
 
         @JavascriptInterface fun postText(url: String, body: String, id: String) {
-            if (url !in allowedPost || body.length > 65536) { callback(id, false, ""); return }
+            val normalized = try { Uri.parse(url).buildUpon().clearQuery().build().toString() } catch (_: Exception) { "" }
+            if (normalized !in allowedPost || body.length > 65536) { callback(id, false, ""); return }
             io.execute { request(url, "POST", body, id) }
         }
 
@@ -133,8 +252,8 @@ class MainActivity : ComponentActivity() {
             try {
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = method
-                    connectTimeout = 7000
-                    readTimeout = 7000
+                    connectTimeout = 10000
+                    readTimeout = 10000
                     instanceFollowRedirects = false
                     setRequestProperty("Accept", "application/json")
                     if (method == "POST") {
@@ -165,13 +284,29 @@ class MainActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
-        else super.onBackPressed()
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("(function(){return !!(window.__calcBack && window.__calcBack());})()") { result ->
+                if (result != "true") finish()
+            }
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingInstallUri != null) launchInstallerIfAllowed()
     }
 
     override fun onDestroy() {
+        if (receiverRegistered) {
+            try { unregisterReceiver(downloadReceiver) } catch (_: Exception) { }
+            receiverRegistered = false
+        }
         if (::webView.isInitialized) {
             webView.removeJavascriptInterface("AndroidNet")
+            webView.removeJavascriptInterface("AndroidDevice")
+            webView.removeJavascriptInterface("AndroidUpdate")
             webView.destroy()
         }
         io.shutdownNow()
