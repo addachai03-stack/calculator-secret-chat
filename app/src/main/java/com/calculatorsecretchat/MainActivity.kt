@@ -308,7 +308,8 @@ class MainActivity : ComponentActivity() {
             "https://calculator-secret-chat-admin.addachai03.workers.dev/api/public-config"
         )
         private val allowedPost = setOf(
-            "https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions"
+            "https://muse.ai/s/calculator-admin-panel-xwxe6xpxgc1uxex0y/8j_-sySIny9v1sA4J6s4QHg0UmbGh0EC9JM3SR2Wmq8/actions",
+            "https://calculator-secret-chat-ai.addachai03.workers.dev/api/chat"
         )
 
         @JavascriptInterface fun fetchText(url: String, id: String) {
