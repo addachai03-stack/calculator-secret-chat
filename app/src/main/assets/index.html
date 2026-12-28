@@ -212,7 +212,7 @@ header b{flex:1}
 <div id="recBar" class="hidden"><span class="grow">● Recording ho rahi hai <span id="recTime">0:00</span></span><button id="recSend">Voice note bhejo</button><button id="recCancel" class="white">Radd karo</button></div>
 <div class="row"><input id="text" placeholder="Message likho"><button id="voiceBtn" class="white" title="Voice note record karo">Mic</button><button id="photoBtn" class="white">Photo</button><button id="sendBtn">Bhejo</button></div>
 <input type="file" id="photoInput" accept="image/*" class="hidden">
-<p class="small">Message, photo aur voice note tab tak rahenge jab tak tum khud delete na karo — seen hone par khud delete nahi honge. ✓ = pahunch gaya, ✓✓ = seen. Apna message kabhi bhi Delete karo se dono taraf se hata sakte ho; delete kiya hua Restore mein dikhega, jo PIN se khulta hai. Voice note ke liye Mic dabao, bol kar "Voice note bhejo" dabao.</p>
+<p class="small">Seen hone ke 1 minute baad message, photo aur voice note auto-delete hokar Restore mein chale jayenge. Restore PIN se khulta hai aur deleted items 14 din tak rehte hain. ✓ = pahunch gaya, ✓✓ = seen. Apna message manually bhi Delete karo se dono taraf se hata sakte ho. Voice note ke liye Mic dabao, bol kar "Voice note bhejo" dabao.</p>
 </section>
 
 <section id="view-nearby" class="hidden">
@@ -360,7 +360,7 @@ const ADMIN_DEFAULTS={appOn:true,maintenance:false,forceUpdate:false,minVersion:
  callSound:null,msgSound:null,maxMsgLen:4000,
  chatSearch:true,callTimeout:45,photoMaxMb:15,ringVolume:100,masterVolume:100,
  msgVolume:100,msgVibration:true,speakerDefault:true,videoQuality:'high',
- backgroundLock:false,chatBackup:true,betaMode:false,autoDeleteMins:0,restoreRetentionDays:14,unlockCode:'2580',screenshotBlock:false};
+ backgroundLock:false,chatBackup:true,betaMode:false,autoDeleteMins:1,restoreRetentionDays:14,unlockCode:'2580',screenshotBlock:false};
 /* Har field ke saare naam: panel ke raw naam (chat_search, call_timeout...),
    config.json ke naam (chat_search_enabled...) aur app ke andar ke naam.
    Panel mein naya control aaye to uska naam yahan jodna hai, app use
@@ -1174,9 +1174,8 @@ function markSeen(u){
   }});
  if(changed){save();render();}
 }
-/* Message seen hone par khud delete NAHI hota (1 minute wala auto-delete
-   hata diya gaya hai). Message tab tak rehta hai jab tak user khud
-   Delete karo na dabaye; delete kiya hua Restore (PIN) mein jata hai. */
+/* Seen message configured interval ke baad dono taraf se delete hokar
+   Restore vault mein jata hai; default interval 1 minute hai. */
 setInterval(()=>{
  if(document.hidden)return;
  purgeExpiredVault();
