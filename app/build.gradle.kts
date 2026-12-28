@@ -12,8 +12,8 @@ android {
         applicationId = "com.jomy.calculatorchat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 41
+        versionName = "4.1"
     }
 
     compileOptions {
