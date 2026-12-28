@@ -1776,7 +1776,7 @@ $('backupInput').onchange=async()=>{
   if(Array.isArray(data.blocked))blocked=[...new Set([...blocked,...data.blocked.filter(x=>typeof x==='string'&&x.length<160)])].slice(-500);
   if(typeof data.ringOn==='boolean'){ringOn=data.ringOn;localStorage.setItem('calc_ring',ringOn?'on':'off');}
   if(data.secretCode&&typeof data.secretCode.salt==='string'&&typeof data.secretCode.hash==='string'){
-   localStorage.setItem('calc_secret_code',JSON.stringify({salt:data.secretCode.salt.slice(0,100),hash:data.secretCode.hash.slice(0,200)});
+   localStorage.setItem('calc_secret_code',JSON.stringify({salt:data.secretCode.salt.slice(0,100),hash:data.secretCode.hash.slice(0,200)}));
   }
   if(Array.isArray(data.aiMessages)){
    aiMessages=merge(aiMessages,data.aiMessages,x=>String(x.role||'')+'|'+String(x.at||'')+'|'+String(x.content||''),x=>x&&['user','assistant'].includes(x.role)&&typeof x.content==='string',100);
