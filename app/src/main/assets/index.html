@@ -271,8 +271,11 @@ header b{flex:1}
 </div>
 <div class="card" id="backupCard">
 <h3 style="margin:4px 0">Chat backup</h3>
-<p class="small">Chat is phone mein save hoti hai. Backup file download karke apne paas rakh sakte ho.</p>
+<p class="small">Backup file phone mein save karo. Naye phone par isi file se chats, dost aur call history wapas jod sakte ho.</p>
 <button id="backupBtn" class="white" style="width:100%">Chat backup download karo</button>
+<button id="restoreBackupBtn" class="white" style="width:100%;margin-top:8px">Backup file se restore karo</button>
+<input id="backupInput" type="file" accept="application/json,.json" class="hidden">
+<p class="small" id="backupMsg" aria-live="polite"></p>
 </div>
 <div class="card">
 <h3 style="margin:4px 0">Connection check</h3>
@@ -1682,14 +1685,45 @@ function toggleRing(){
 }
 $('ringBtn').onclick=toggleRing;
 $('ringBtnD').onclick=toggleRing;
+const makeBackup=()=>JSON.stringify({app:'Calculator',version:APP_VERSION,backupAt:new Date().toISOString(),
+ contacts,messages,vault,calls},null,2);
 $('backupBtn').onclick=()=>{
  if(!adminCfg.chatBackup){alert('Chat backup abhi band hai.');return;}
- const data=JSON.stringify({app:'Calculator',version:APP_VERSION,backupAt:new Date().toISOString(),
-  contacts,messages,vault,calls},null,2);
+ const data=makeBackup();
+ if(window.AndroidFiles&&AndroidFiles.saveBackup){AndroidFiles.saveBackup(data);return;}
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
  a.download='calculator-chat-backup.json';a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+};
+$('restoreBackupBtn').onclick=()=>{
+ if(!adminCfg.chatBackup){alert('Chat backup abhi band hai.');return;}
+ $('backupInput').click();
+};
+$('backupInput').onchange=async()=>{
+ const file=$('backupInput').files&&$('backupInput').files[0];
+ $('backupInput').value='';
+ if(!file)return;
+ if(file.size>10*1024*1024){$('backupMsg').textContent='Backup 10 MB se chhota hona chahiye.';return;}
+ try{
+  const data=JSON.parse(await file.text());
+  if(!data||data.app!=='Calculator'||!Array.isArray(data.contacts)||!Array.isArray(data.messages)||!Array.isArray(data.vault)||!Array.isArray(data.calls))
+   throw new Error('Backup file ka format sahi nahi hai.');
+  const merge=(oldRows,newRows,key,valid,limit)=>{
+   const map=new Map(oldRows.map(x=>[key(x),x]).filter(x=>x[0]));
+   for(const x of newRows){if(!valid(x))continue;const k=key(x);if(k&&!map.has(k))map.set(k,x);}
+   return [...map.values()].slice(-limit);
+  };
+  contacts=merge(contacts,data.contacts,x=>String(x.uid||''),x=>typeof x.uid==='string'&&typeof x.peerId==='string'&&x.peerId.length>0&&x.peerId.length<160&&typeof x.name==='string',500);
+  messages=merge(messages,data.messages,x=>String(x.id||''),x=>typeof x.id==='string'&&typeof x.withUid==='string'&&typeof x.fromUid==='string'&&x.id.length<160,500);
+  vault=merge(vault,data.vault,x=>String(x.id||''),x=>typeof x.id==='string'&&x.id.length<160,100);
+  calls=merge(calls,data.calls,x=>String(x.type||'')+'|'+String(x.with||'')+'|'+String(x.at||''),x=>x&&typeof x==='object'&&typeof x.at==='number',100);
+  save();render();
+  $('backupMsg').textContent='Backup merge ho gaya. Maujooda data delete nahi hua.';
+  alert('Backup restore ho gaya. Purana data bhi safe rakha gaya hai.');
+ }catch(e){
+  $('backupMsg').textContent=e&&e.message?e.message:'Backup file read nahi hui.';
+ }
 };
 $('connCheckBtn').onclick=()=>{
  contacts.forEach(c=>{
