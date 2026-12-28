@@ -770,6 +770,9 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    try{put();}catch(e3){}
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
  }};
+const RESTORE_RETENTION_DAYS=14;
+const purgeExpiredVault=()=>{const cutoff=Date.now()-RESTORE_RETENTION_DAYS*86400000;const before=vault.length;vault=vault.filter(m=>m.deletedAt==null||!Number.isFinite(Number(m.deletedAt))||Number(m.deletedAt)>=cutoff);if(vault.length!==before)save();};
+purgeExpiredVault();
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const myPeerId=()=>'calculator-u-'+uid;
@@ -1112,6 +1115,7 @@ function markSeen(u){
    Delete karo na dabaye; delete kiya hua Restore (PIN) mein jata hai. */
 setInterval(()=>{
  if(document.hidden)return;
+ purgeExpiredVault();
  /* auto-delete chalu ho to seen hue message utni der baad khud hat
     kar Restore mein chale jayenge (band ho to kuch nahi hota) */
  if(adminCfg.autoDeleteMins>0){
