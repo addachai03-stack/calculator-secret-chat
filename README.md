@@ -131,3 +131,20 @@ Black and white colour wali chat + call app. Naam Calculator hai. Android APK bh
 - Ab `config.json` mein panel ki saari keys hain (48 keys: panel ke raw naam + config naam dono), aur app har key samajhti hai. Dono raaston ki setting milate waqt sirf wahi field panel copy se aati hai jiski key wahan sach mein hai; baaki GitHub config se aati hai. Rok wali setting (Maintenance/App Band/Force Update) kisi ek mein bhi ON ho to lagegi.
 - Naye controls jo sach mein lagte hain: Chat search band ho to search box gayab; call ring `call_timeout` second tak; `photo_max_mb` se badi photo roki jati hai; ring/master/message volume aur message vibration; speaker default (APK mein Android speaker sach mein badalta hai); video quality (low/medium/high camera size); background jate hi secret-code lock; chat backup band ho to chat phone mein save nahi hoti aur purana backup saaf ho jata hai, chalu ho to Settings se backup file download bhi hoti hai; beta mode mein upar Beta nishan; auto-delete chalu ho to seen message utni der baad Restore mein chala jata hai (band = kabhi khud delete nahi); screenshot rokna APK mein Android FLAG_SECURE se sach mein rukta hai (browser copy mein screenshot rokna mumkin nahi, sirf text select band hota hai); announcement_on band ho to banner nahi dikhta.
 - Sach: panel copy ki `getPublicConfig` config mein ab bhi kuch hi keys aati hain, isliye naye controls GitHub `config.json` se aate hain — sync agent ko saari keys bhejni hongi, warna woh controls phir nahi lagenge. Panel ke jo controls in keys mein hain hi nahi (Dost Registry, activity log jaise panel-only record) unka app par asar nahi hota, kyunki woh app ki setting hain hi nahi.
+
+## 4.1 Android APK completion pass (release candidate)
+
+- Android WebView now has a real file picker for photo attachments and JSON backup selection.
+- Chat backup can be exported through Android's system Save dialog and imported by merging contacts, messages, Restore items and call history. Import does not intentionally erase existing local records.
+- Native Android bridge now handles speaker routing, the configured screenshot-block flag, and APK downloads through Android Download Manager followed by the system installer. Android may still ask the owner to allow installs from this app and to tap Install.
+- Android config/version requests accept cache-busting query parameters while remaining restricted to the allow-listed repository and Admin Worker URLs.
+- Package version metadata is aligned with the in-app version (4.1). A distinct calculator/chat adaptive launcher icon is included.
+
+### Remaining limitations (not represented as completed)
+
+- Messages, contacts, Restore data and call history remain device-local; the app does not have a hosted account database or automatic cross-device history sync.
+- PeerJS public signaling and STUN-only WebRTC are used. There is no TURN relay, so some carrier/Wi-Fi combinations can prevent calls from connecting.
+- Reliable notifications after the app is closed are not implemented.
+- The calculator unlock is a disguise/access gate, not end-to-end encryption. Do not use it for highly sensitive communications.
+- Real two-device message, photo, audio-call and video-call testing is still required before calling the app production-ready.
+
