@@ -2,7 +2,7 @@ name: Android build # CI
 
 on:
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "fix/calculator-unlock-and-fullscreen" ]
   workflow_dispatch:
 
 permissions:
