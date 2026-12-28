@@ -1,4 +1,4 @@
-const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SYSTEM_PROMPT = "You are the in-app AI Test Bot for Calculator Chat. Reply naturally in the language the user uses, especially Hindi or Hinglish. Be concise, helpful, and clear. You are a test assistant, not a real person. Do not claim access to the user's phone, contacts, files, or private chats. Do not ask for passwords, OTPs, API keys, or other secrets.";
 
 const recentHits = new Map();
