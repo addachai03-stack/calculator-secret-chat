@@ -1737,8 +1737,11 @@ function toggleRing(){
 }
 $('ringBtn').onclick=toggleRing;
 $('ringBtnD').onclick=toggleRing;
-const makeBackup=()=>JSON.stringify({app:'Calculator',version:APP_VERSION,backupAt:new Date().toISOString(),
- contacts,messages,vault,calls},null,2);
+const makeBackup=()=>JSON.stringify({
+ app:'Calculator',version:APP_VERSION,backupAt:new Date().toISOString(),
+ uid,identity,contacts,messages,vault,calls,blocked,ringOn,
+ secretCode:jparse('calc_secret_code',null),aiMessages
+},null,2);
 $('backupBtn').onclick=()=>{
  if(!adminCfg.chatBackup){alert('Chat backup abhi band hai.');return;}
  const data=makeBackup();
@@ -1770,9 +1773,29 @@ $('backupInput').onchange=async()=>{
   messages=merge(messages,data.messages,x=>String(x.id||''),x=>typeof x.id==='string'&&typeof x.withUid==='string'&&typeof x.fromUid==='string'&&x.id.length<160,500);
   vault=merge(vault,data.vault,x=>String(x.id||''),x=>typeof x.id==='string'&&x.id.length<160,100);
   calls=merge(calls,data.calls,x=>String(x.type||'')+'|'+String(x.with||'')+'|'+String(x.at||''),x=>x&&typeof x==='object'&&typeof x.at==='number',100);
+  if(Array.isArray(data.blocked))blocked=[...new Set([...blocked,...data.blocked.filter(x=>typeof x==='string'&&x.length<160)])].slice(-500);
+  if(typeof data.ringOn==='boolean'){ringOn=data.ringOn;localStorage.setItem('calc_ring',ringOn?'on':'off');}
+  if(data.secretCode&&typeof data.secretCode.salt==='string'&&typeof data.secretCode.hash==='string'){
+   localStorage.setItem('calc_secret_code',JSON.stringify({salt:data.secretCode.salt.slice(0,100),hash:data.secretCode.hash.slice(0,200)});
+  }
+  if(Array.isArray(data.aiMessages)){
+   aiMessages=merge(aiMessages,data.aiMessages,x=>String(x.role||'')+'|'+String(x.at||'')+'|'+String(x.content||''),x=>x&&['user','assistant'].includes(x.role)&&typeof x.content==='string',100);
+   saveAiMessages();
+  }
+  let restoredProfile=false;
+  if(!joined&&typeof data.uid==='string'&&/^[a-z0-9_-]{4,32}$/i.test(data.uid)){
+   uid=data.uid;localStorage.setItem('calc_uid',uid);
+  }
+  if(!joined&&data.identity&&typeof data.identity.name==='string'&&data.identity.name.trim()&&typeof data.identity.room==='string'){
+   identity={name:data.identity.name.trim().slice(0,60),room:data.identity.room.trim().slice(0,60)};
+   localStorage.setItem('calc_identity',JSON.stringify(identity));
+   $('name').value=identity.name;$('room').value=identity.room;
+   restoredProfile=true;
+  }
   save();render();
-  $('backupMsg').textContent='Backup merge ho gaya. Maujooda data delete nahi hua.';
-  alert('Backup restore ho gaya. Purana data bhi safe rakha gaya hai.');
+  if(restoredProfile)join();
+  $('backupMsg').textContent='Backup restore ho gaya. Chats, contacts aur profile data merge kar diya.';
+  alert(restoredProfile?'Backup restore ho gaya. Purana friend ID/profile wapas aa gaya.':'Backup restore ho gaya. Purana data bhi safe rakha gaya hai.');
  }catch(e){
   $('backupMsg').textContent=e&&e.message?e.message:'Backup file read nahi hui.';
  }
