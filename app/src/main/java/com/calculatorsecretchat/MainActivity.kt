@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                         .setAllowedOverMetered(true)
                         .setAllowedOverRoaming(false)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Calculator-Chat-update.apk")
+                        .setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "Calculator-Chat-update.apk")
                     pendingDownloadId = downloadManager.enqueue(request)
                     updateStatus("APK download shuru ho gaya. Complete hone par installer khulega.", false)
                 } catch (_: Exception) {
