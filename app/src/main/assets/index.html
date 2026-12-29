@@ -799,7 +799,50 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
  }};
 const purgeExpiredVault=()=>{const days=cfgNum(adminCfg.restoreRetentionDays,14,1,30);const cutoff=Date.now()-days*86400000;const before=vault.length;vault=vault.filter(m=>{const stamp=Number(m.deletedAt||m.sentAt||0);return Number.isFinite(stamp)&&stamp>0&&stamp>=cutoff;});if(vault.length!==before)save();};
-purgeExpiredVault();
+/* Test-only hidden entry: tap CALCULATOR label 7 times to open isolated fixture. */
+if(location.hash!=='#expiry-test'){
+ const expiryTapTarget=document.querySelector('.calc-brand');
+ let expiryTapCount=0,expiryTapTimer=null;
+ if(expiryTapTarget)expiryTapTarget.addEventListener('click',()=>{
+  expiryTapCount++;
+  if(expiryTapTimer)clearTimeout(expiryTapTimer);
+  if(expiryTapCount>=7){location.hash='expiry-test';location.reload();return;}
+  expiryTapTimer=setTimeout(()=>{expiryTapCount=0;},2500);
+ });
+}
+/* Isolated Restore expiry phone fixture. Opens only with #expiry-test.
+   Uses an in-memory copy; never writes fixture records to calc_vault. */
+if(location.hash==='#expiry-test'){
+ const expiryFixtureOriginalVault=vault;
+ const expiryFixtureOriginalConfig=adminCfg;
+ const expiryFixtureStoredVault=localStorage.getItem('calc_vault');
+ const expiryFixtureNow=Date.now();
+ vault=[
+  {id:'fixture-fresh',deletedAt:expiryFixtureNow-60*1000},
+  {id:'fixture-13d23h',deletedAt:expiryFixtureNow-(14*86400000-3600000)},
+  {id:'fixture-expired',deletedAt:expiryFixtureNow-14*86400000-1},
+  {id:'fixture-invalid',deletedAt:'not-a-time'},
+  {id:'fixture-missing'}
+ ];
+ adminCfg={...adminCfg,restoreRetentionDays:14};
+ purgeExpiredVault();
+ const expiryFixtureFreshRetained=vault.some(m=>m.id==='fixture-fresh');
+ const expiryFixtureNearLimitRetained=vault.some(m=>m.id==='fixture-13d23h');
+ const expiryFixtureExpiredRemoved=!vault.some(m=>m.id==='fixture-expired');
+ const expiryFixtureInvalidRemoved=!vault.some(m=>m.id==='fixture-invalid'||m.id==='fixture-missing');
+ const expiryFixturePassed=vault.length===2&&expiryFixtureFreshRetained&&expiryFixtureNearLimitRetained&&expiryFixtureExpiredRemoved&&expiryFixtureInvalidRemoved;
+ if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
+ const expiryFixtureStorageUntouched=localStorage.getItem('calc_vault')===expiryFixtureStoredVault;
+ vault=expiryFixtureOriginalVault;
+ adminCfg=expiryFixtureOriginalConfig;
+ const expiryFixturePanel=document.createElement('section');
+ expiryFixturePanel.id='expiryFixturePanel';
+ expiryFixturePanel.style.cssText='position:fixed;inset:0;z-index:99999;background:#111;color:#fff;padding:24px 18px;overflow:auto;font:16px system-ui,sans-serif';
+ expiryFixturePanel.innerHTML='<h2>Restore expiry test</h2><p>14-day test • temporary in-memory fixture only</p><h3 style="color:'+(expiryFixturePassed?'#75e0a0':'#ff7777')+'">'+(expiryFixturePassed?'PASS':'FAIL')+'</h3><p>Fresh item: '+(expiryFixtureFreshRetained?'retained':'FAILED')+'</p><p>13d 23h item: '+(expiryFixtureNearLimitRetained?'retained':'FAILED')+'</p><p>14d + 1ms item: '+(expiryFixtureExpiredRemoved?'expired':'FAILED')+'</p><p>Invalid / missing timestamps: '+(expiryFixtureInvalidRemoved?'removed':'FAILED')+'</p><p>Real Restore storage untouched: '+(expiryFixtureStorageUntouched?'YES':'NO')+'</p><p style="font-size:13px;color:#bbb">This checks the app cleanup function with simulated timestamps. It does not wait 14 real days or change your saved chats.</p><button id="expiryFixtureClose" style="padding:12px 18px;background:#fff;color:#111;border:0;border-radius:10px;font-weight:700">Close test</button>';
+ document.body.appendChild(expiryFixturePanel);
+ document.getElementById('expiryFixtureClose').onclick=()=>{location.hash='';expiryFixturePanel.remove();};
+}
+if(location.hash!=='#expiry-test')purgeExpiredVault();
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const myPeerId=()=>'calculator-u-'+uid;
@@ -1177,7 +1220,7 @@ function markSeen(u){
 /* Seen message configured interval ke baad dono taraf se delete hokar
    Restore vault mein jata hai; default interval 1 minute hai. */
 setInterval(()=>{
- if(document.hidden)return;
+ if(document.hidden||location.hash==='#expiry-test')return;
  purgeExpiredVault();
  /* auto-delete chalu ho to seen hue message utni der baad khud hat
     kar Restore mein chale jayenge (band ho to kuch nahi hota) */
