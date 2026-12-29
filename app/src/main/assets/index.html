@@ -831,7 +831,7 @@ if(location.hash==='#expiry-test'){
  document.body.appendChild(expiryFixturePanel);
  document.getElementById('expiryFixtureClose').onclick=()=>{location.hash='';expiryFixturePanel.remove();};
 }
-purgeExpiredVault();
+if(location.hash!=='#expiry-test')purgeExpiredVault();
 const fmt=t=>t?new Date(t).toLocaleString('en-IN'):'—';
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const myPeerId=()=>'calculator-u-'+uid;
@@ -1209,7 +1209,7 @@ function markSeen(u){
 /* Seen message configured interval ke baad dono taraf se delete hokar
    Restore vault mein jata hai; default interval 1 minute hai. */
 setInterval(()=>{
- if(document.hidden)return;
+ if(document.hidden||location.hash==='#expiry-test')return;
  purgeExpiredVault();
  /* auto-delete chalu ho to seen hue message utni der baad khud hat
     kar Restore mein chale jayenge (band ho to kuch nahi hota) */
