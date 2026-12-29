@@ -799,6 +799,17 @@ const saveNow=()=>{calls=calls.slice(0,100);vault=vault.slice(0,100);messages=me
    if(!saveWarned){saveWarned=true;setTimeout(()=>alert('Phone ki storage bhar gayi hai. Restore se purani chat delete karo, warna nayi chat save nahi hogi.'),100);}}
  }};
 const purgeExpiredVault=()=>{const days=cfgNum(adminCfg.restoreRetentionDays,14,1,30);const cutoff=Date.now()-days*86400000;const before=vault.length;vault=vault.filter(m=>{const stamp=Number(m.deletedAt||m.sentAt||0);return Number.isFinite(stamp)&&stamp>0&&stamp>=cutoff;});if(vault.length!==before)save();};
+/* Test-only hidden entry: tap CALCULATOR label 7 times to open isolated fixture. */
+if(location.hash!=='#expiry-test'){
+ const expiryTapTarget=document.querySelector('.calc-brand');
+ let expiryTapCount=0,expiryTapTimer=null;
+ if(expiryTapTarget)expiryTapTarget.addEventListener('click',()=>{
+  expiryTapCount++;
+  if(expiryTapTimer)clearTimeout(expiryTapTimer);
+  if(expiryTapCount>=7){location.hash='expiry-test';location.reload();return;}
+  expiryTapTimer=setTimeout(()=>{expiryTapCount=0;},2500);
+ });
+}
 /* Isolated Restore expiry phone fixture. Opens only with #expiry-test.
    Uses an in-memory copy; never writes fixture records to calc_vault. */
 if(location.hash==='#expiry-test'){
